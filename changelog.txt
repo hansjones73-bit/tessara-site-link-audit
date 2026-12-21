@@ -1,0 +1,61 @@
+= 1.2.2 =
+* Renamed the plugin to Tessara Site Link Audit (slug tessara-site-link-audit); tsla_ / TSLA_ prefixes throughout, with automatic migration of legacy blg_* data.
+* Removed plan-based limits on local WP-Cron scan schedules and other local features (Guideline 5).
+* Readme description and FAQ aligned on redirect handling.
+
+= 1.2.1 =
+* Responsive admin CSS for 390px screens.
+* Release ZIP excludes tests/.
+
+# Tessara Site Link Audit - Full Version History
+
+= 1.2.0 =
+Release date: 2026-12-18
+
+* Full link-history CSV export (admin-post handler with capability and nonce checks).
+* Bulk fix and ignore with required ignore reasons; batches capped at 200 links.
+* Elementor builder link extraction and admin-only AJAX scan.
+* Divi builder safe URL replace, unlink and undo snapshots.
+* Hardening: new plugin options are written with autoload disabled; uninstall now removes all tsla_* options, transients, cron hooks and plugin tables.
+
+= 1.0.2.4 =
+* The Connect Free Account button now opens the Settings tab directly.
+* The First scan in progress message is hidden until you connect your account.
+* Connecting a fresh site to the Free plan no longer shows a Plan changed to free notice.
+* The connect success message is now simply Connected successfully.
+* Links to private or local addresses (such as localhost) and non-web links are skipped on your site and are not sent for scanning.
+
+= 1.0.2.3 =
+* Broken Links tab: when not connected, shows a Connect banner with a direct link to the connect form instead of a misleading empty state.
+* Broken Links tab: when connected but no scan has completed yet, shows an accurate waiting state instead of No broken links found.
+* Top-bar billing notice: copy updated to Connect your site (Settings tab) to start scanning or upgrade.
+* Connection error: HTTP 422 blocked_target from /api/v1/provision now shows a plain notice: plugin cannot scan local or private sites.
+* Activation notice: a dismissible admin notice on the Plugins screen directs new users to connect a free account.
+
+= 1.0.2.2 =
+* Fixed the Tessara Site Link Audit menu icon showing at full size on other WordPress admin screens, such as Plugins and Upload Plugin.
+* A connection key the service no longer accepts now shows a clear notice with how to get help, and a Disconnect button appears only after that.
+* Upgrading or opening Manage billing no longer leaves the old plan showing for up to five minutes.
+
+= 1.0.2 =
+* Per-account monthly and daily URL caps; free plan 2500/month, Starter 10000, Pro 50000, Agency 250000.
+* First-scan exemption: your first full-site crawl is exempt from the daily cap (it still counts toward your monthly allowance).
+* Composite pull cursor prevents stalls when many results share the same second.
+* Per-tenant fairness: worker round-robins across sites before claiming next job.
+* Postal address in alert email footers (CAN-SPAM / GDPR compliance).
+* Alert email reply address configurable via TSLA_REPLY_TO env variable.
+* Stripe checkout now collects billing address and enables automatic tax.
+* Existing links are re-checked automatically in rotation, metered by the monthly and daily caps.
+
+= 1.0.1 =
+* Upgrade to Starter, Pro or Agency and Manage billing buttons inside WordPress (secure signed checkout and billing portal).
+* The plugin now refreshes your plan automatically after payment and adjusts the scan schedule.
+* Website plan buttons now lead to the setup page upgrade steps instead of email.
+* Scan Now shows a dedicated site-limit notice when your plan site limit is reached.
+* Alert email unsubscribe links now show a confirm page first, and alerts can be turned back on.
+
+= 1.0.0 =
+* Initial public release.
+* Free plan re-checks up to about every 9 days; Starter up to about every 2-3 days; Pro up to about 10 hours; Agency up to about 2 hours.
+* Monthly check allowances by plan.
+* Alert email per site (configurable under Settings).
