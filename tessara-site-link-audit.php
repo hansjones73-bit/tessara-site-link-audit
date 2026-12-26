@@ -60,6 +60,12 @@ require_once TSLA_PLUGIN_DIR . 'includes/tsla-migrate.php';
 register_activation_hook( __FILE__, [ 'TSLA_Plugin', 'activate' ] );
 register_deactivation_hook( __FILE__, [ 'TSLA_Plugin', 'deactivate' ] );
 
+if ( function_exists( 'wp_initialize_site' ) ) {
+    add_action( 'wp_initialize_site', [ 'TSLA_Plugin', 'on_initialize_site' ], 10, 2 );
+} else {
+    add_action( 'wpmu_new_blog', [ 'TSLA_Plugin', 'on_initialize_site' ], 10, 1 );
+}
+
 add_action( 'plugins_loaded', function (): void {
     tsla_maybe_migrate_from_blg();
     if ( version_compare( PHP_VERSION, TSLA_MIN_PHP, '<' ) ) {
@@ -110,29 +116,57 @@ class TSLA_Plugin {
         TSLA_Connection::init();
     }
 
-    public static function activate(): void {
-        // Move legacy blg_* data first so activation defaults never shadow it.
-        tsla_maybe_migrate_from_blg();
-        TSLA_Redirects::install();
+    /**
+     * Create or update the links table for the current blog using exact dbDelta() syntax.
+     *
+     * @return array dbDelta() changeset.
+     */
+    public static function install_links_table(): array {
         global $wpdb;
         $charset_collate = $wpdb->get_charset_collate();
-        $table_links = $wpdb->prefix . 'tsla_links';
-        $sql = $wpdb->prepare( 'CREATE TABLE IF NOT EXISTS %i (', $table_links ) . "
-            id           BIGINT(20) UNSIGNED NOT NULL AUTO_INCREMENT,
-            post_id      BIGINT(20) UNSIGNED NOT NULL,
-            url          TEXT NOT NULL,
-            status       VARCHAR(32) NOT NULL DEFAULT 'pending',
-            http_code    SMALLINT DEFAULT NULL,
-            final_url    TEXT DEFAULT NULL,
-            last_checked DATETIME DEFAULT NULL,
-            created_at   DATETIME NOT NULL,
-            updated_at   DATETIME NOT NULL,
-            PRIMARY KEY (id),
-            KEY post_id (post_id),
-            KEY status_updated (status, updated_at)
-        ) {$charset_collate};";
+        $table_links     = $wpdb->prefix . 'tsla_links';
+        // dbDelta() needs 'CREATE TABLE <name> (' with no IF NOT EXISTS, one field per line,
+        // two spaces after PRIMARY KEY, and named KEY definitions.
+        $sql  = "CREATE TABLE {$table_links} (
+";
+        $sql .= "id BIGINT(20) UNSIGNED NOT NULL AUTO_INCREMENT,
+";
+        $sql .= "post_id BIGINT(20) UNSIGNED NOT NULL,
+";
+        $sql .= "url TEXT NOT NULL,
+";
+        $sql .= "status VARCHAR(32) NOT NULL DEFAULT 'pending',
+";
+        $sql .= "http_code SMALLINT(6) DEFAULT NULL,
+";
+        $sql .= "final_url TEXT DEFAULT NULL,
+";
+        $sql .= "last_checked DATETIME DEFAULT NULL,
+";
+        $sql .= "created_at DATETIME NOT NULL,
+";
+        $sql .= "updated_at DATETIME NOT NULL,
+";
+        $sql .= "PRIMARY KEY  (id),
+";
+        $sql .= "KEY post_id (post_id),
+";
+        $sql .= "KEY status_updated (status,updated_at)
+";
+        $sql .= ") {$charset_collate};";
         require_once ABSPATH . 'wp-admin/includes/upgrade.php';
-        dbDelta( $sql );
+        return dbDelta( $sql );
+    }
+
+    /**
+     * Activate plugin tables, default options, and cron hooks for the current blog only.
+     */
+    public static function activate_site(): void {
+        // Move legacy blg_* data for the current site first so activation defaults never shadow it.
+        tsla_maybe_migrate_from_blg();
+        TSLA_Redirects::install();
+        update_option( TSLA_Redirects::SCHEMA_OPTION, TSLA_Redirects::SCHEMA_VERSION, false );
+        self::install_links_table();
 
         // Add sensitive options with autoload disabled (security).
         add_option( 'tsla_site_key',    '', '', false );
@@ -154,13 +188,104 @@ class TSLA_Plugin {
         TSLA_Billing::activate();
     }
 
-    public static function deactivate(): void {
+    public static function activate( $network_wide = false ): void {
+        // Refuse activation gracefully (explain, then stop) when PHP or WordPress is too old.
+        $tsla_problem = '';
+        if ( version_compare( PHP_VERSION, TSLA_MIN_PHP, '<' ) ) {
+            $tsla_problem = sprintf( /* translators: 1: minimum PHP version, 2: current PHP version */ __( 'Tessara Site Link Audit requires PHP %1$s or higher. This site runs PHP %2$s.', 'tessara-site-link-audit' ), TSLA_MIN_PHP, PHP_VERSION );
+        } elseif ( version_compare( get_bloginfo( 'version' ), TSLA_MIN_WP, '<' ) ) {
+            $tsla_problem = sprintf( /* translators: 1: minimum WordPress version, 2: current WordPress version */ __( 'Tessara Site Link Audit requires WordPress %1$s or higher. This site runs WordPress %2$s.', 'tessara-site-link-audit' ), TSLA_MIN_WP, get_bloginfo( 'version' ) );
+        }
+        if ( '' !== $tsla_problem ) {
+            deactivate_plugins( plugin_basename( TSLA_PLUGIN_FILE ) );
+            wp_die( esc_html( $tsla_problem ), esc_html__( 'Plugin activation failed', 'tessara-site-link-audit' ), array( 'back_link' => true ) );
+        }
+
+        if ( is_multisite() && $network_wide ) {
+            // Current network only: get_sites() otherwise returns every network's sites.
+            $site_ids = get_sites(
+                array(
+                    'fields'     => 'ids',
+                    'number'     => 0,
+                    'network_id' => get_current_network_id(),
+                )
+            );
+            foreach ( (array) $site_ids as $site_id ) {
+                switch_to_blog( (int) $site_id );
+                try {
+                    self::activate_site();
+                } finally {
+                    restore_current_blog();
+                }
+            }
+            tsla_maybe_migrate_network_storage();
+            return;
+        }
+
+        self::activate_site();
+    }
+
+    /**
+     * Provision tables and options for a newly created subsite when network-activated.
+     *
+     * @param WP_Site|int $new_site New site object (wp_initialize_site) or blog ID (wpmu_new_blog).
+     * @param array       $args     Optional site initialization arguments.
+     */
+    public static function on_initialize_site( $new_site, array $args = array() ): void {
+        if ( ! function_exists( 'is_plugin_active_for_network' ) ) {
+            require_once ABSPATH . 'wp-admin/includes/plugin.php';
+        }
+        if ( ! is_plugin_active_for_network( plugin_basename( TSLA_PLUGIN_FILE ) ) ) {
+            return;
+        }
+        $blog_id = ( $new_site instanceof WP_Site ) ? (int) $new_site->blog_id : (int) $new_site;
+        if ( $blog_id <= 0 ) {
+            return;
+        }
+        switch_to_blog( $blog_id );
+        try {
+            self::activate_site();
+        } finally {
+            restore_current_blog();
+        }
+    }
+
+    /**
+     * Clear scheduled cron hooks for the current blog only.
+     */
+    public static function deactivate_site(): void {
         wp_clear_scheduled_hook( 'tsla_submit_batch' );
         wp_clear_scheduled_hook( 'tsla_backfill' );
         wp_clear_scheduled_hook( 'tsla_refresh_plan' );
-        // Legacy cron hooks from Broken Link Guard <= 1.2.1, if migration has not run.
-        wp_clear_scheduled_hook( 'blg_submit_batch' );
-        wp_clear_scheduled_hook( 'blg_backfill' );
-        wp_clear_scheduled_hook( 'blg_refresh_plan' );
+        // Legacy cron hooks from Broken Link Guard <= 1.2.1, only when legacy plugin is not active here.
+        if ( ! tsla_is_legacy_plugin_active_on_current_site() ) {
+            wp_clear_scheduled_hook( 'blg_submit_batch' );
+            wp_clear_scheduled_hook( 'blg_backfill' );
+            wp_clear_scheduled_hook( 'blg_refresh_plan' );
+        }
+    }
+
+    public static function deactivate( $network_wide = false ): void {
+        if ( is_multisite() && $network_wide ) {
+            // Current network only: get_sites() otherwise returns every network's sites.
+            $site_ids = get_sites(
+                array(
+                    'fields'     => 'ids',
+                    'number'     => 0,
+                    'network_id' => get_current_network_id(),
+                )
+            );
+            foreach ( (array) $site_ids as $site_id ) {
+                switch_to_blog( (int) $site_id );
+                try {
+                    self::deactivate_site();
+                } finally {
+                    restore_current_blog();
+                }
+            }
+            return;
+        }
+
+        self::deactivate_site();
     }
 }

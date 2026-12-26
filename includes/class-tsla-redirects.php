@@ -39,14 +39,18 @@ class TSLA_Redirects {
 		global $wpdb;
 		$table           = self::table();
 		$charset_collate = $wpdb->get_charset_collate();
-		$sql  = $wpdb->prepare( 'CREATE TABLE IF NOT EXISTS %i (', $table );
-		$sql .= 'id BIGINT(20) UNSIGNED NOT NULL AUTO_INCREMENT, ';
-		$sql .= 'source_path VARCHAR(255) NOT NULL, ';
-		$sql .= 'target_url TEXT NOT NULL, ';
-		$sql .= "status VARCHAR(16) NOT NULL DEFAULT 'active', ";
-		$sql .= 'created_at DATETIME NOT NULL, ';
-		$sql .= 'PRIMARY KEY (id), KEY source_path (source_path)) ' . $charset_collate . ';';
-		$wpdb->query( $sql ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery -- DDL; table name prepared with %i above, no user input.
+		// dbDelta() formatting: no IF NOT EXISTS, one field per line, two spaces after PRIMARY KEY.
+		$sql  = "CREATE TABLE {$table} (\n";
+		$sql .= "id BIGINT(20) UNSIGNED NOT NULL AUTO_INCREMENT,\n";
+		$sql .= "source_path VARCHAR(255) NOT NULL,\n";
+		$sql .= "target_url TEXT NOT NULL,\n";
+		$sql .= "status VARCHAR(16) NOT NULL DEFAULT 'active',\n";
+		$sql .= "created_at DATETIME NOT NULL,\n";
+		$sql .= "PRIMARY KEY  (id),\n";
+		$sql .= "KEY source_path (source_path)\n";
+		$sql .= ") {$charset_collate};";
+		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+		dbDelta( $sql );
 	}
 
 	const SCHEMA_VERSION = '1';

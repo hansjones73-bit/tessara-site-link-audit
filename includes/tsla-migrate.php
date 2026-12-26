@@ -4,18 +4,19 @@
  * to Tessara Site Link Audit (tsla_* names).
  *
  * Runs on plugins_loaded (covers in-place file updates, where the activation
- * hook never fires) and at the start of activation. It is idempotent and
- * guarded by the tsla_migrated_from_blg option, so it does real work once.
+ * hook never fires) and at the start of activation for the current site only.
+ * It is idempotent and guarded by the tsla_migrated_from_blg option, so it
+ * does real work once per site and never touches other subsites on multisite.
  *
- * What moves:
- * - options blg_*            -> tsla_*   (single site and, per subsite, multisite)
+ * What moves (current site only):
+ * - options blg_*            -> tsla_*
  * - transients blg_*         -> tsla_*   (including dynamic blg_nonce_* / 404 queue)
- * - site options/transients  -> tsla_*   (network-wide, e.g. blg_network_api_key)
  * - post meta _blg_*         -> _tsla_*
- * - user meta blg_*          -> tsla_*
+ * - user meta blg_*          -> tsla_*   (standalone installs only; skipped on multisite)
  * - tables {prefix}blg_links / {prefix}blg_redirects -> {prefix}tsla_*
  * - cron hooks blg_*         -> tsla_*   (same time, args and recurrence)
  * - stored cadence value blg_six_hourly -> tsla_six_hourly
+ * - site options/transients  -> tsla_*   (explicit network activation only, when legacy plugin is inactive network-wide)
  *
  * The legacy "blg" strings in this file are the OLD names being migrated.
  *
@@ -44,23 +45,28 @@ function tsla_migrate_map_name( string $name ): ?string {
 }
 
 /**
- * Run the migration once per site (and once per network on multisite).
+ * Whether the legacy Broken Link Guard plugin is active on the current blog.
+ *
+ * @return bool
+ */
+function tsla_is_legacy_plugin_active_on_current_site(): bool {
+	if ( ! function_exists( 'is_plugin_active' ) ) {
+		require_once ABSPATH . 'wp-admin/includes/plugin.php';
+	}
+	return is_plugin_active( 'broken-link-guard/broken-link-guard.php' );
+}
+
+/**
+ * Run the migration once for the current site only.
+ *
+ * Never iterates across multisite subsites, and skips migration if the legacy
+ * plugin is still active on the current site.
  */
 function tsla_maybe_migrate_from_blg(): void {
 	if ( '1' === (string) get_option( 'tsla_migrated_from_blg', '' ) ) {
 		return;
 	}
-	if ( is_multisite() ) {
-		$site_ids = get_sites( array( 'fields' => 'ids', 'number' => 0 ) );
-		foreach ( (array) $site_ids as $site_id ) {
-			switch_to_blog( (int) $site_id );
-			try {
-				tsla_migrate_current_site();
-			} finally {
-				restore_current_blog();
-			}
-		}
-		tsla_migrate_network_storage();
+	if ( tsla_is_legacy_plugin_active_on_current_site() ) {
 		return;
 	}
 	tsla_migrate_current_site();
@@ -120,8 +126,14 @@ function tsla_migrate_current_site(): void {
 		delete_option( $name );
 	}
 
-	// Post meta and user meta.
-	foreach ( array( $wpdb->postmeta, $wpdb->usermeta ) as $table ) {
+	// Post meta (per-blog). On multisite, $wpdb->usermeta is shared across all subsites,
+	// so skip usermeta migration on multisite to avoid modifying users on subsites still
+	// running the legacy plugin.
+	$meta_tables = array( $wpdb->postmeta );
+	if ( ! is_multisite() ) {
+		$meta_tables[] = $wpdb->usermeta;
+	}
+	foreach ( $meta_tables as $table ) {
 		$keys = $wpdb->get_col( $wpdb->prepare( 'SELECT DISTINCT %i FROM %i WHERE %i LIKE %s OR %i LIKE %s', 'meta_key', $table, 'meta_key', $wpdb->esc_like( '_blg_' ) . '%', 'meta_key', $wpdb->esc_like( 'blg_' ) . '%' ) );
 		foreach ( (array) $keys as $key ) {
 			$new = tsla_migrate_map_name( (string) $key );
@@ -132,7 +144,7 @@ function tsla_migrate_current_site(): void {
 		}
 	}
 
-	// Custom tables.
+	// Custom tables (per-blog $wpdb->prefix).
 	foreach ( array( 'links', 'redirects' ) as $suffix ) {
 		$old_table = $wpdb->prefix . 'blg_' . $suffix;
 		$new_table = $wpdb->prefix . 'tsla_' . $suffix;
@@ -164,23 +176,22 @@ function tsla_migrate_current_site(): void {
  */
 function tsla_migrate_new_is_default( string $name, $value ): bool {
 	$defaults = array(
-		'tsla_site_key'       => '',
-		'tsla_hmac_secret'    => '',
-		'tsla_api_url'        => 'https://api.brokenlinkguard.com',
-		'tsla_scan_cadence'   => 'weekly',
+		'tsla_site_key'        => '',
+		'tsla_hmac_secret'     => '',
+		'tsla_api_url'         => 'https://api.brokenlinkguard.com',
+		'tsla_scan_cadence'    => 'weekly',
 		'tsla_telemetry_optin' => '0',
-		'tsla_backfill_page'  => '0',
-		'tsla_site_id'        => '0',
+		'tsla_backfill_page'   => '0',
+		'tsla_site_id'         => 0,
 	);
 	if ( ! array_key_exists( $name, $defaults ) ) {
-		return false === $value || '' === $value || null === $value;
+		return false;
 	}
-	return (string) $value === $defaults[ $name ];
+	return (string) $defaults[ $name ] === (string) $value;
 }
 
 /**
- * Move scheduled legacy cron events to the new hook names, keeping time,
- * arguments and recurrence (renaming a stored blg_* recurrence too).
+ * Move scheduled blg_* cron events on the current site to tsla_* hooks.
  */
 function tsla_migrate_cron_hooks(): void {
 	$crons = _get_cron_array();
@@ -214,6 +225,41 @@ function tsla_migrate_cron_hooks(): void {
 }
 
 /**
+ * Multisite network-activation helper: migrate network-wide legacy site options
+ * only when the legacy plugin is not active on any site in the network.
+ */
+function tsla_maybe_migrate_network_storage(): void {
+	if ( ! is_multisite() ) {
+		return;
+	}
+	if ( ! function_exists( 'is_plugin_active_for_network' ) ) {
+		require_once ABSPATH . 'wp-admin/includes/plugin.php';
+	}
+	if ( is_plugin_active_for_network( 'broken-link-guard/broken-link-guard.php' ) ) {
+		return;
+	}
+	// Current network only: get_sites() otherwise returns every network's sites.
+	$site_ids = get_sites(
+		array(
+			'fields'     => 'ids',
+			'number'     => 0,
+			'network_id' => get_current_network_id(),
+		)
+	);
+	foreach ( (array) $site_ids as $site_id ) {
+		switch_to_blog( (int) $site_id );
+		try {
+			if ( tsla_is_legacy_plugin_active_on_current_site() ) {
+				return;
+			}
+		} finally {
+			restore_current_blog();
+		}
+	}
+	tsla_migrate_network_storage();
+}
+
+/**
  * Multisite: move network-wide legacy site options and site transients.
  */
 function tsla_migrate_network_storage(): void {
@@ -221,10 +267,15 @@ function tsla_migrate_network_storage(): void {
 	if ( empty( $wpdb->sitemeta ) ) {
 		return;
 	}
-	$rows = $wpdb->get_results(
+	// Scope every sitemeta read to the current network only. wp_sitemeta is shared by
+	// all networks, so an unscoped query could read another network's legacy rows.
+	$network_id = (int) get_current_network_id();
+	$missing    = new stdClass();
+	$rows       = $wpdb->get_results(
 		$wpdb->prepare(
-			'SELECT meta_key, meta_value FROM %i WHERE meta_key LIKE %s OR meta_key LIKE %s OR meta_key LIKE %s',
+			'SELECT meta_key, meta_value FROM %i WHERE site_id = %d AND ( meta_key LIKE %s OR meta_key LIKE %s OR meta_key LIKE %s )',
 			$wpdb->sitemeta,
+			$network_id,
 			$wpdb->esc_like( 'blg_' ) . '%',
 			$wpdb->esc_like( '_site_transient_blg_' ) . '%',
 			$wpdb->esc_like( '_site_transient_timeout_blg_' ) . '%'
@@ -246,10 +297,22 @@ function tsla_migrate_network_storage(): void {
 		if ( null === $new ) {
 			continue;
 		}
-		$exists = $wpdb->get_var( $wpdb->prepare( 'SELECT meta_id FROM %i WHERE meta_key = %s LIMIT 1', $wpdb->sitemeta, $new ) );
-		if ( null === $exists ) {
-			add_site_option( $new, maybe_unserialize( $row->meta_value ) );
+		// Existence uses a unique sentinel default, so a stored falsey value
+		// (false, 0, '', '0') is never mistaken for a missing option, and the read
+		// is scoped to the current network by get_network_option().
+		$exists = get_network_option( $network_id, $new, $missing ) !== $missing;
+		if ( ! $exists ) {
+			add_network_option( $network_id, $new, maybe_unserialize( $row->meta_value ) );
+			// Only remove the legacy row once the new option is confirmed present on
+			// this network; if the write did not land, keep the legacy value.
+			$exists = get_network_option( $network_id, $new, $missing ) !== $missing;
+			if ( ! $exists ) {
+				continue;
+			}
 		}
-		delete_site_option( $key );
+		// The new option is present on the current network (already there or just
+		// migrated), so the current network's legacy row can be removed. Other
+		// networks' rows are never touched.
+		delete_network_option( $network_id, $key );
 	}
 }

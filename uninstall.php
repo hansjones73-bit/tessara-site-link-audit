@@ -89,25 +89,35 @@ function tsla_uninstall_network(): void {
 	if ( empty( $wpdb->sitemeta ) ) {
 		return;
 	}
+	$network_id = (int) get_current_network_id();
 	foreach ( array( 'tsla_', 'blg_' ) as $prefix ) {
-		delete_site_option( $prefix . 'network_api_key' );
+		delete_network_option( $network_id, $prefix . 'network_api_key' );
+		// Only list this network's rows; wp_sitemeta is shared by all networks.
 		$names = $wpdb->get_col(
 			$wpdb->prepare(
-				'SELECT meta_key FROM %i WHERE meta_key LIKE %s OR meta_key LIKE %s OR meta_key LIKE %s',
+				'SELECT meta_key FROM %i WHERE site_id = %d AND ( meta_key LIKE %s OR meta_key LIKE %s OR meta_key LIKE %s )',
 				$wpdb->sitemeta,
+				$network_id,
 				$wpdb->esc_like( $prefix ) . '%',
 				$wpdb->esc_like( '_site_transient_' . $prefix ) . '%',
 				$wpdb->esc_like( '_site_transient_timeout_' . $prefix ) . '%'
 			)
 		);
 		foreach ( (array) $names as $meta_key ) {
-			delete_site_option( (string) $meta_key );
+			delete_network_option( $network_id, (string) $meta_key );
 		}
 	}
 }
 
 if ( is_multisite() ) {
-	$tsla_site_ids = get_sites( array( 'fields' => 'ids', 'number' => 0 ) );
+	// Current network only: get_sites() otherwise returns every network's sites.
+	$tsla_site_ids = get_sites(
+		array(
+			'fields'     => 'ids',
+			'number'     => 0,
+			'network_id' => get_current_network_id(),
+		)
+	);
 	foreach ( (array) $tsla_site_ids as $tsla_site_id ) {
 		switch_to_blog( (int) $tsla_site_id );
 		try {
