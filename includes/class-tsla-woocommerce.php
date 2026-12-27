@@ -74,7 +74,8 @@ class TSLA_WooCommerce {
 	}
 
 	public static function check_url( string $url ): ?array {
-		$url = esc_url_raw( sanitize_text_field( $url ) );
+		// esc_url_raw() alone keeps percent-encoded octets; sanitize_text_field() would delete them.
+		$url = esc_url_raw( $url );
 		if ( '' === $url ) {
 			return null;
 		}

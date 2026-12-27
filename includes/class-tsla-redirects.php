@@ -72,7 +72,9 @@ class TSLA_Redirects {
 		if ( is_admin() ) {
 			return;
 		}
-		$uri  = isset( $_SERVER['REQUEST_URI'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REQUEST_URI'] ) ) : '';
+		// Keep percent-encoding so /my%20file matches the stored source path (sanitize_text_field() deletes %XX).
+		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sanitized by self::sanitize_path(), which Plugin Check does not recognize; the path is only a prepared-query lookup key.
+		$uri  = isset( $_SERVER['REQUEST_URI'] ) && is_string( $_SERVER['REQUEST_URI'] ) ? self::sanitize_path( wp_unslash( $_SERVER['REQUEST_URI'] ) ) : '';
 		$path = self::normalize_path( $uri );
 		if ( '' === $path ) {
 			return;
@@ -128,6 +130,30 @@ class TSLA_Redirects {
 			)
 		);
 		return null === $val ? null : (string) $val;
+	}
+
+	/**
+	 * Sanitize a request path or redirect source path while keeping percent-encoded octets.
+	 * A value without a leading slash or scheme gets a leading slash first, so esc_url_raw()
+	 * does not prepend "http://". esc_url_raw() keeps percent-encoded sequences such as %20
+	 * (which sanitize_text_field() deletes) and drops unsafe characters. Non-string input
+	 * (for example an array) returns ''.
+	 *
+	 * @param mixed $value Raw path.
+	 * @return string
+	 */
+	public static function sanitize_path( $value ): string {
+		if ( ! is_string( $value ) ) {
+			return '';
+		}
+		$value = trim( $value );
+		if ( '' === $value ) {
+			return '';
+		}
+		if ( '/' !== $value[0] && '' === (string) wp_parse_url( $value, PHP_URL_SCHEME ) ) {
+			$value = '/' . $value;
+		}
+		return esc_url_raw( $value );
 	}
 
 	public static function normalize_path( string $uri ): string {
@@ -211,7 +237,9 @@ class TSLA_Redirects {
 			wp_die( esc_html__( 'You are not allowed to manage redirects.', 'tessara-site-link-audit' ), '', [ 'response' => 403 ] );
 		}
 		check_admin_referer( 'tsla_add_redirect' );
-		$source = sanitize_text_field( wp_unslash( $_POST['tsla_source'] ?? '' ) );
+		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sanitized by self::sanitize_path(), which Plugin Check does not recognize; the path is stored and matched exactly.
+		$source_in = isset( $_POST['tsla_source'] ) ? wp_unslash( $_POST['tsla_source'] ) : '';
+		$source    = is_string( $source_in ) ? self::sanitize_path( $source_in ) : '';
 		// Only a string target is accepted; an array (or other non-string) value is treated as empty
 		// so esc_url_raw() never receives a non-string.
 		$target = '';
@@ -281,7 +309,7 @@ class TSLA_Redirects {
 		check_admin_referer( 'tsla_undo_delete' );
 		$row = get_option( self::UNDO_OPTION, null );
 		if ( is_array( $row ) && isset( $row['source_path'], $row['target_url'] ) ) {
-			$source = sanitize_text_field( (string) $row['source_path'] );
+			$source = self::sanitize_path( (string) $row['source_path'] );
 			// FU-3: re-validate the stored target before restoring it (undo).
 			$valid  = self::validate_target( (string) $row['target_url'], $source );
 			if ( '' === $valid ) {

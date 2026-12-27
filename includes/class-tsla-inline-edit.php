@@ -27,8 +27,17 @@ class TSLA_Inline_Edit {
             wp_die( esc_html__( 'You do not have permission to edit this post.', 'tessara-site-link-audit' ), '', array( 'response' => 403 ) );
         }
 
-        $url_raw = isset( $_POST['url'] ) && is_string( $_POST['url'] ) ? sanitize_text_field( wp_unslash( $_POST['url'] ) ) : '';
-        $new_url_raw = isset( $_POST['new_url'] ) && is_string( $_POST['new_url'] ) ? trim( sanitize_text_field( wp_unslash( $_POST['new_url'] ) ) ) : '';
+        // The existing URL is matched byte-for-byte against the href in the post, so it is kept
+        // exactly as submitted after wp_unslash(). sanitize_text_field() would delete every
+        // percent-encoded sequence (for example %20), so an encoded link would no longer match.
+        // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- exact-match input; sanitizing it would corrupt the URL.
+        $url_raw = isset( $_POST['url'] ) && is_string( $_POST['url'] ) ? wp_unslash( $_POST['url'] ) : '';
+        // The replacement URL keeps its percent-encoding: TSLA_Content_Writer::validate_url() rejects
+        // whitespace, control characters and scheme-less or non-http(s) values exactly as before, then
+        // applies esc_url_raw(). sanitize_text_field() would delete percent-encoded sequences.
+        // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- validated by TSLA_Content_Writer::validate_url(), which applies esc_url_raw().
+        $new_url_raw = isset( $_POST['new_url'] ) && is_string( $_POST['new_url'] ) ? trim( wp_unslash( $_POST['new_url'] ) ) : '';
+        $new_url_raw = TSLA_Content_Writer::validate_url( $new_url_raw );
         $hash_raw = isset( $_POST['hash'] ) && is_string( $_POST['hash'] ) ? sanitize_text_field( wp_unslash( $_POST['hash'] ) ) : '';
 
         if ( strlen( $url_raw ) < 1 || strlen( $url_raw ) > 2048 ) {
