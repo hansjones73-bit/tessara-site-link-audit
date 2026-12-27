@@ -54,7 +54,7 @@ function tsla_autoload( string $class ): void {
 }
 spl_autoload_register( 'tsla_autoload' );
 
-// Backward-compatible migration of legacy blg_* data (Broken Link Guard <= 1.2.1).
+// Backward-compatible migration of legacy blg_* data, and Broken Link Guard detection.
 require_once TSLA_PLUGIN_DIR . 'includes/tsla-migrate.php';
 
 register_activation_hook( __FILE__, [ 'TSLA_Plugin', 'activate' ] );
@@ -162,7 +162,7 @@ class TSLA_Plugin {
      * Activate plugin tables, default options, and cron hooks for the current blog only.
      */
     public static function activate_site(): void {
-        // Move legacy blg_* data for the current site first so activation defaults never shadow it.
+        // Migrate legacy blg_* data for the current site first so activation defaults never shadow it.
         tsla_maybe_migrate_from_blg();
         TSLA_Redirects::install();
         update_option( TSLA_Redirects::SCHEMA_OPTION, TSLA_Redirects::SCHEMA_VERSION, false );
@@ -257,8 +257,8 @@ class TSLA_Plugin {
         wp_clear_scheduled_hook( 'tsla_submit_batch' );
         wp_clear_scheduled_hook( 'tsla_backfill' );
         wp_clear_scheduled_hook( 'tsla_refresh_plan' );
-        // Legacy cron hooks from Broken Link Guard <= 1.2.1, only when legacy plugin is not active here.
-        if ( ! tsla_is_legacy_plugin_active_on_current_site() ) {
+        // Leftover Broken Link Guard cron hooks, only when that plugin is not installed.
+        if ( ! tsla_is_legacy_plugin_present() ) {
             wp_clear_scheduled_hook( 'blg_submit_batch' );
             wp_clear_scheduled_hook( 'blg_backfill' );
             wp_clear_scheduled_hook( 'blg_refresh_plan' );

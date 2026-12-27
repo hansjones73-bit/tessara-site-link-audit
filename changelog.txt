@@ -2,6 +2,7 @@
 * Renamed the plugin to Tessara Site Link Audit (slug tessara-site-link-audit); tsla_ / TSLA_ prefixes throughout, with automatic migration of legacy blg_* data.
 * Removed plan-based limits on local WP-Cron scan schedules and other local features (Guideline 5).
 * Readme description and FAQ aligned on redirect handling.
+* Coexistence: while Broken Link Guard is installed, migration only copies its data, and deactivating or uninstalling this plugin leaves that data and its scheduled events in place.
 
 = 1.2.1 =
 * Responsive admin CSS for 390px screens.

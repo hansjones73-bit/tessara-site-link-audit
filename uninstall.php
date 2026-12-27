@@ -2,10 +2,12 @@
 /**
  * Uninstall Tessara Site Link Audit.
  * Removes all plugin options, cron events, transients, post/user meta and plugin tables,
- * including legacy blg_* names left by Broken Link Guard <= 1.2.1 (in case the
+ * including legacy blg_* names left behind by Broken Link Guard (in case the
  * migration to tsla_* names never ran). Handles multisite by looping every site.
  *
- * The legacy "blg" names below are cleaned up on purpose.
+ * The legacy blg_* names are removed only when Broken Link Guard is not on this
+ * install. While it is installed, active or not, all blg_* data belongs to it and
+ * is left untouched.
  * License: GPLv2 or later
  * License URI: https://www.gnu.org/licenses/gpl-2.0.html
  * Text Domain: tessara-site-link-audit
@@ -13,10 +15,16 @@
 
 defined( 'WP_UNINSTALL_PLUGIN' ) || exit;
 
+// The plugin is not loaded during uninstall, so load the Broken Link Guard detection here.
+require_once __DIR__ . '/includes/tsla-migrate.php';
+
 /**
  * Remove this plugin's data for the current site.
+ *
+ * @param string[] $prefixes Data prefixes to remove. 'blg_' is passed only when Broken
+ *                           Link Guard is not installed or active on this network.
  */
-function tsla_uninstall_current_site(): void {
+function tsla_uninstall_current_site( array $prefixes ): void {
 	global $wpdb;
 
 	$options = array(
@@ -39,8 +47,7 @@ function tsla_uninstall_current_site(): void {
 		'cleanup_event', '404_daily_prune',
 	);
 
-	// Both the current tsla_ names and the legacy blg_ names.
-	foreach ( array( 'tsla_', 'blg_' ) as $prefix ) {
+	foreach ( $prefixes as $prefix ) {
 		foreach ( $options as $name ) {
 			delete_option( $prefix . $name );
 		}
@@ -83,14 +90,17 @@ function tsla_uninstall_current_site(): void {
 
 /**
  * Remove network-wide plugin data (multisite).
+ *
+ * @param string[] $prefixes Data prefixes to remove. 'blg_' is passed only when Broken
+ *                           Link Guard is not installed or active on this network.
  */
-function tsla_uninstall_network(): void {
+function tsla_uninstall_network( array $prefixes ): void {
 	global $wpdb;
 	if ( empty( $wpdb->sitemeta ) ) {
 		return;
 	}
 	$network_id = (int) get_current_network_id();
-	foreach ( array( 'tsla_', 'blg_' ) as $prefix ) {
+	foreach ( $prefixes as $prefix ) {
 		delete_network_option( $network_id, $prefix . 'network_api_key' );
 		// Only list this network's rows; wp_sitemeta is shared by all networks.
 		$names = $wpdb->get_col(
@@ -109,6 +119,14 @@ function tsla_uninstall_network(): void {
 	}
 }
 
+// Always remove the current tsla_ names. Add the legacy blg_ names only when Broken Link
+// Guard is not installed or active anywhere on this network. Decided once, before any
+// cleanup, because user meta and network options are shared by every site.
+$tsla_prefixes = array( 'tsla_' );
+if ( ! tsla_is_legacy_plugin_present( true ) ) {
+	$tsla_prefixes[] = 'blg_';
+}
+
 if ( is_multisite() ) {
 	// Current network only: get_sites() otherwise returns every network's sites.
 	$tsla_site_ids = get_sites(
@@ -121,12 +139,12 @@ if ( is_multisite() ) {
 	foreach ( (array) $tsla_site_ids as $tsla_site_id ) {
 		switch_to_blog( (int) $tsla_site_id );
 		try {
-			tsla_uninstall_current_site();
+			tsla_uninstall_current_site( $tsla_prefixes );
 		} finally {
 			restore_current_blog();
 		}
 	}
-	tsla_uninstall_network();
+	tsla_uninstall_network( $tsla_prefixes );
 } else {
-	tsla_uninstall_current_site();
+	tsla_uninstall_current_site( $tsla_prefixes );
 }

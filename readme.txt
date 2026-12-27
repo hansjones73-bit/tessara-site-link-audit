@@ -104,6 +104,7 @@ Tessara Site Link Audit has been verified on a Docker-based staging environment 
 * Renamed the plugin to Tessara Site Link Audit (slug tessara-site-link-audit); all plugin functions, classes, options, hooks and handles now use the tsla_ / TSLA_ prefix, with automatic migration of data from Broken Link Guard 1.2.1.
 * Guideline 5: removed plan-based limits on the local WP-Cron scan frequency and on bulk fix/ignore, Divi actions, the Elementor scan and CSV export. Paid brokenlinkguard.com plans are optional hosted-service features only.
 * Readme: description and FAQ now agree that a redirect ending on a working 2xx page is OK, while redirect loops and redirects ending on 4xx, 5xx or unreachable targets are broken.
+* Coexistence: while Broken Link Guard is installed, migration only copies its data, and deactivating or uninstalling this plugin leaves that data and its scheduled events in place.
 
 = 1.2.1 =
 * Responsive admin layout for 390px-wide screens.
