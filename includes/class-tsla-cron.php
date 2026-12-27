@@ -72,13 +72,15 @@ class TSLA_Cron {
         if ( ! isset( $schedules["tsla_six_hourly"] ) ) {
             $schedules["tsla_six_hourly"] = [
                 "interval" => 21600,
-                "display"  => __( "Up to every 6 hours", "tessara-site-link-audit" ),
+                // Translate only from init on. cron_schedules can be read earlier (for example when
+                // another plugin reads the schedules on plugins_loaded), and loading translations then logs a notice.
+                "display"  => did_action( 'init' ) ? __( "Up to every 6 hours", "tessara-site-link-audit" ) : "Up to every 6 hours",
             ];
         }
         if ( ! isset( $schedules["tsla_fifteen_minutes"] ) ) {
             $schedules["tsla_fifteen_minutes"] = [
                 "interval" => 900,
-                "display"  => __( "Every 15 minutes", "tessara-site-link-audit" ),
+                "display"  => did_action( 'init' ) ? __( "Every 15 minutes", "tessara-site-link-audit" ) : "Every 15 minutes",
             ];
         }
         return $schedules;
