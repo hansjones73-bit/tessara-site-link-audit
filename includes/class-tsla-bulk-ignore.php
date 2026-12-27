@@ -115,7 +115,7 @@ class TSLA_Bulk_Ignore {
 		}
 
 		$raw_ids  = isset( $_POST['tsla_link_ids'] ) && is_array( $_POST['tsla_link_ids'] )
-			? array_map( 'sanitize_text_field', array_filter( wp_unslash( $_POST['tsla_link_ids'] ), 'is_scalar' ) )
+			? array_map( 'sanitize_text_field', wp_unslash( $_POST['tsla_link_ids'] ) )
 			: array();
 		$link_ids = array();
 		foreach ( $raw_ids as $raw_id ) {

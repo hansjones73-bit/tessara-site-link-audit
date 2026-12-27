@@ -32,25 +32,25 @@ class TSLA_Inline_Edit {
         $hash_raw = isset( $_POST['hash'] ) && is_string( $_POST['hash'] ) ? sanitize_text_field( wp_unslash( $_POST['hash'] ) ) : '';
 
         if ( strlen( $url_raw ) < 1 || strlen( $url_raw ) > 2048 ) {
+            $status_args = array( 'tsla_ie_status' => rawurlencode( 'invalid_url' ), 'tsla_ie_post' => $post_id, '_tsla_ie_nonce' => wp_create_nonce( 'tsla_ie_notice' ) );
             $redirect = add_query_arg(
-                array( 'tsla_ie_status' => rawurlencode( 'invalid_url' ), 'tsla_ie_post' => $post_id ),
+                $status_args,
                 admin_url( 'admin.php?page=tessara-site-link-audit' )
             );
-            $status_args = array( 'tsla_ie_status' => rawurlencode( 'invalid_url' ), 'tsla_ie_post' => $post_id );
             $referer = wp_get_referer();
-            $target = $referer ? remove_query_arg( array( 'tsla_ie_status', 'tsla_ie_post', 'tsla_ie_rev', 'tsla_ie_hash' ), $referer ) : $redirect;
+            $target = $referer ? remove_query_arg( array( 'tsla_ie_status', 'tsla_ie_post', 'tsla_ie_rev', 'tsla_ie_hash', '_tsla_ie_nonce' ), $referer ) : $redirect;
             wp_safe_redirect( add_query_arg( $status_args, $target ), 302 );
             exit;
         }
 
         if ( ! preg_match( '/^[0-9a-f]{64}$/', $hash_raw ) ) {
+            $status_args = array( 'tsla_ie_status' => rawurlencode( 'invalid_url' ), 'tsla_ie_post' => $post_id, '_tsla_ie_nonce' => wp_create_nonce( 'tsla_ie_notice' ) );
             $redirect = add_query_arg(
-                array( 'tsla_ie_status' => rawurlencode( 'invalid_url' ), 'tsla_ie_post' => $post_id ),
+                $status_args,
                 admin_url( 'admin.php?page=tessara-site-link-audit' )
             );
-            $status_args = array( 'tsla_ie_status' => rawurlencode( 'invalid_url' ), 'tsla_ie_post' => $post_id );
             $referer = wp_get_referer();
-            $target = $referer ? remove_query_arg( array( 'tsla_ie_status', 'tsla_ie_post', 'tsla_ie_rev', 'tsla_ie_hash' ), $referer ) : $redirect;
+            $target = $referer ? remove_query_arg( array( 'tsla_ie_status', 'tsla_ie_post', 'tsla_ie_rev', 'tsla_ie_hash', '_tsla_ie_nonce' ), $referer ) : $redirect;
             wp_safe_redirect( add_query_arg( $status_args, $target ), 302 );
             exit;
         }
@@ -60,20 +60,19 @@ class TSLA_Inline_Edit {
         $rev_id = isset( $result['revision_id'] ) ? (int) $result['revision_id'] : 0;
         $new_hash = $result['new_hash'] ?? '';
 
+        $status_args = array( 'tsla_ie_status' => rawurlencode( $status ), 'tsla_ie_post' => $post_id, 'tsla_ie_rev' => $rev_id, 'tsla_ie_hash' => rawurlencode( $new_hash ), '_tsla_ie_nonce' => wp_create_nonce( 'tsla_ie_notice' ) );
         $redirect = add_query_arg(
-            array(
-                'page'          => TSLA_Admin::PAGE_SLUG,
-                'tab'           => 'links',
-                'tsla_ie_status' => rawurlencode( $status ),
-                'tsla_ie_post'   => $post_id,
-                'tsla_ie_rev'    => $rev_id,
-                'tsla_ie_hash'   => rawurlencode( $new_hash ),
+            array_merge(
+                array(
+                    'page' => TSLA_Admin::PAGE_SLUG,
+                    'tab'  => 'links',
+                ),
+                $status_args
             ),
             admin_url( 'admin.php' )
         );
-        $status_args = array( 'tsla_ie_status' => rawurlencode( $status ), 'tsla_ie_post' => $post_id, 'tsla_ie_rev' => $rev_id, 'tsla_ie_hash' => rawurlencode( $new_hash ) );
         $referer = wp_get_referer();
-        $target = $referer ? remove_query_arg( array( 'tsla_ie_status', 'tsla_ie_post', 'tsla_ie_rev', 'tsla_ie_hash' ), $referer ) : $redirect;
+        $target = $referer ? remove_query_arg( array( 'tsla_ie_status', 'tsla_ie_post', 'tsla_ie_rev', 'tsla_ie_hash', '_tsla_ie_nonce' ), $referer ) : $redirect;
         wp_safe_redirect( add_query_arg( $status_args, $target ), 302 ); // IE1-REDIRECT-STATUS-EDIT
         exit;
     }
@@ -92,13 +91,13 @@ class TSLA_Inline_Edit {
         $hash_raw = isset( $_POST['hash'] ) && is_string( $_POST['hash'] ) ? sanitize_text_field( wp_unslash( $_POST['hash'] ) ) : '';
 
         if ( ! preg_match( '/^[0-9a-f]{64}$/', $hash_raw ) ) {
+            $status_args = array( 'tsla_ie_status' => rawurlencode( 'invalid_url' ), 'tsla_ie_post' => $post_id, '_tsla_ie_nonce' => wp_create_nonce( 'tsla_ie_notice' ) );
             $redirect = add_query_arg(
-                array( 'tsla_ie_status' => rawurlencode( 'invalid_url' ), 'tsla_ie_post' => $post_id ),
+                $status_args,
                 admin_url( 'admin.php?page=tessara-site-link-audit' )
             );
-            $status_args = array( 'tsla_ie_status' => rawurlencode( 'invalid_url' ), 'tsla_ie_post' => $post_id );
             $referer = wp_get_referer();
-            $target = $referer ? remove_query_arg( array( 'tsla_ie_status', 'tsla_ie_post', 'tsla_ie_rev', 'tsla_ie_hash' ), $referer ) : $redirect;
+            $target = $referer ? remove_query_arg( array( 'tsla_ie_status', 'tsla_ie_post', 'tsla_ie_rev', 'tsla_ie_hash', '_tsla_ie_nonce' ), $referer ) : $redirect;
             wp_safe_redirect( add_query_arg( $status_args, $target ), 302 );
             exit;
         }
@@ -106,18 +105,19 @@ class TSLA_Inline_Edit {
         $result = TSLA_Content_Writer::undo( $post_id, $rev_id, $hash_raw );
         $status = ( 'ok' === ( $result['status'] ?? '' ) ) ? 'undo_ok' : ( $result['status'] ?? 'stale' ); // IE1-UNDO-RESTORED
 
+        $status_args = array( 'tsla_ie_status' => rawurlencode( $status ), 'tsla_ie_post' => $post_id, '_tsla_ie_nonce' => wp_create_nonce( 'tsla_ie_notice' ) );
         $redirect = add_query_arg(
-            array(
-                'page'          => TSLA_Admin::PAGE_SLUG,
-                'tab'           => 'links',
-                'tsla_ie_status' => rawurlencode( $status ),
-                'tsla_ie_post'   => $post_id,
+            array_merge(
+                array(
+                    'page' => TSLA_Admin::PAGE_SLUG,
+                    'tab'  => 'links',
+                ),
+                $status_args
             ),
             admin_url( 'admin.php' )
         );
-        $status_args = array( 'tsla_ie_status' => rawurlencode( $status ), 'tsla_ie_post' => $post_id );
         $referer = wp_get_referer();
-        $target = $referer ? remove_query_arg( array( 'tsla_ie_status', 'tsla_ie_post', 'tsla_ie_rev', 'tsla_ie_hash' ), $referer ) : $redirect;
+        $target = $referer ? remove_query_arg( array( 'tsla_ie_status', 'tsla_ie_post', 'tsla_ie_rev', 'tsla_ie_hash', '_tsla_ie_nonce' ), $referer ) : $redirect;
         wp_safe_redirect( add_query_arg( $status_args, $target ), 302 ); // IE1-REDIRECT-STATUS-UNDO
         exit;
     }
@@ -157,7 +157,10 @@ class TSLA_Inline_Edit {
      * Render an admin notice based on a redirect status parameter.
      */
     public static function render_notice(): void {
-        if ( ! isset( $_GET['tsla_ie_status'] ) ) {
+        if ( ! isset( $_GET['tsla_ie_status'], $_GET['_tsla_ie_nonce'] ) ) {
+            return;
+        }
+        if ( ! wp_verify_nonce( sanitize_key( wp_unslash( $_GET['_tsla_ie_nonce'] ) ), 'tsla_ie_notice' ) ) {
             return;
         }
         $allowed_statuses = array(

@@ -26,7 +26,7 @@ class TSLA_Billing {
         add_action( 'admin_post_tsla_upgrade',        [ __CLASS__, 'handle_upgrade' ] );
         add_action( 'admin_post_tsla_manage_billing', [ __CLASS__, 'handle_manage_billing' ] );
         add_action( 'tsla_refresh_plan',              [ __CLASS__, 'cron_refresh_plan' ] );
-        add_action( 'admin_init', [ __CLASS__, 'maybe_refresh_on_admin_load' ], 20 );
+        add_action( 'current_screen', [ __CLASS__, 'maybe_refresh_on_admin_load' ], 20 );
         add_action( 'admin_init', [ __CLASS__, 'heal_cron' ], 20 );
     }
 
@@ -50,11 +50,17 @@ class TSLA_Billing {
     }
 
     /** Cached refresh when the plugin admin page loads (never on admin-post/ajax). */
-    public static function maybe_refresh_on_admin_load(): void {
-        if ( ! isset( $_GET['page'] ) ) {
-            return;
+    public static function maybe_refresh_on_admin_load( $screen = null ): void {
+        if ( ! ( $screen instanceof WP_Screen ) && function_exists( 'get_current_screen' ) ) {
+            $screen = get_current_screen();
         }
-        if ( TSLA_Admin::PAGE_SLUG !== sanitize_key( wp_unslash( (string) $_GET['page'] ) ) ) {
+        // The same page is registered both as a top-level menu and under Settings
+        // (add_options_page with the same slug), so match both screen ids.
+        $plugin_screens = array(
+            'toplevel_page_' . TSLA_Admin::PAGE_SLUG,
+            'settings_page_' . TSLA_Admin::PAGE_SLUG,
+        );
+        if ( ! ( $screen instanceof WP_Screen ) || ! in_array( $screen->id, $plugin_screens, true ) ) {
             return;
         }
         self::refresh_plan();
@@ -192,7 +198,7 @@ class TSLA_Billing {
 
     private static function redirect_notice( string $code ): void {
         $url = add_query_arg(
-            [ 'page' => TSLA_Admin::PAGE_SLUG, 'tsla_notice' => $code ],
+            [ 'page' => TSLA_Admin::PAGE_SLUG, 'tsla_notice' => $code, '_tsla_nonce' => wp_create_nonce( 'tsla_notice' ) ],
             admin_url( 'admin.php' )
         );
         wp_safe_redirect( $url );

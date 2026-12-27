@@ -119,8 +119,14 @@ class TSLA_Redirects {
 	private function lookup( string $path ): ?string {
 		global $wpdb;
 		$table = self::table();
-		$sql   = 'SELECT target_url FROM %i WHERE source_path = %s AND status = %s LIMIT 1';
-		$val   = $wpdb->get_var( $wpdb->prepare( $sql, $table, $path, 'active' ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- prepared above.
+		$val   = $wpdb->get_var(
+			$wpdb->prepare(
+				'SELECT target_url FROM %i WHERE source_path = %s AND status = %s LIMIT 1',
+				$table,
+				$path,
+				'active'
+			)
+		);
 		return null === $val ? null : (string) $val;
 	}
 
@@ -206,7 +212,13 @@ class TSLA_Redirects {
 		}
 		check_admin_referer( 'tsla_add_redirect' );
 		$source = sanitize_text_field( wp_unslash( $_POST['tsla_source'] ?? '' ) );
-		$target = esc_url_raw( trim( (string) wp_unslash( $_POST['tsla_target'] ?? '' ) ) );
+		// Only a string target is accepted; an array (or other non-string) value is treated as empty
+		// so esc_url_raw() never receives a non-string.
+		$target = '';
+		$raw_target = wp_unslash( filter_input( INPUT_POST, 'tsla_target' ) ?? '' );
+		if ( is_string( $raw_target ) ) {
+			$target = esc_url_raw( trim( $raw_target ) );
+		}
 		$source = '/' . ltrim( $source, '/' );
 		$trim   = rtrim( $source, '/' );
 		$source = '' === $trim ? '/' : $trim;
@@ -216,8 +228,16 @@ class TSLA_Redirects {
 		}
 		global $wpdb;
 		$table = self::table();
-		$sql   = 'INSERT INTO %i (source_path, target_url, status, created_at) VALUES (%s, %s, %s, %s)';
-		$wpdb->query( $wpdb->prepare( $sql, $table, $source, $valid, 'active', gmdate( 'Y-m-d H:i:s' ) ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- prepared above.
+		$wpdb->query(
+			$wpdb->prepare(
+				'INSERT INTO %i (source_path, target_url, status, created_at) VALUES (%s, %s, %s, %s)',
+				$table,
+				$source,
+				$valid,
+				'active',
+				gmdate( 'Y-m-d H:i:s' )
+			)
+		);
 		$this->back( 'added' );
 	}
 
@@ -233,12 +253,23 @@ class TSLA_Redirects {
 		check_admin_referer( 'tsla_delete_redirect_' . $id );
 		global $wpdb;
 		$table = self::table();
-		$sel   = 'SELECT id, source_path, target_url, status, created_at FROM %i WHERE id = %d';
-		$row   = $wpdb->get_row( $wpdb->prepare( $sel, $table, $id ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- prepared above.
+		$row   = $wpdb->get_row(
+			$wpdb->prepare(
+				'SELECT id, source_path, target_url, status, created_at FROM %i WHERE id = %d',
+				$table,
+				$id
+			),
+			ARRAY_A
+		);
 		if ( $row ) {
 			update_option( self::UNDO_OPTION, $row, false );
-			$del = 'DELETE FROM %i WHERE id = %d';
-			$wpdb->query( $wpdb->prepare( $del, $table, $id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- prepared above.
+			$wpdb->query(
+				$wpdb->prepare(
+					'DELETE FROM %i WHERE id = %d',
+					$table,
+					$id
+				)
+			);
 		}
 		$this->back( 'deleted' );
 	}
@@ -259,8 +290,16 @@ class TSLA_Redirects {
 			}
 			global $wpdb;
 			$table = self::table();
-			$sql   = 'INSERT INTO %i (source_path, target_url, status, created_at) VALUES (%s, %s, %s, %s)';
-			$wpdb->query( $wpdb->prepare( $sql, $table, $source, esc_url_raw( $valid ), 'active', gmdate( 'Y-m-d H:i:s' ) ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- prepared above.
+			$wpdb->query(
+				$wpdb->prepare(
+					'INSERT INTO %i (source_path, target_url, status, created_at) VALUES (%s, %s, %s, %s)',
+					$table,
+					$source,
+					esc_url_raw( $valid ),
+					'active',
+					gmdate( 'Y-m-d H:i:s' )
+				)
+			);
 			delete_option( self::UNDO_OPTION );
 		}
 		$this->back( 'restored' );

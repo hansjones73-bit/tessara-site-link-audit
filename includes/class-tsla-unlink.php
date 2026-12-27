@@ -39,20 +39,19 @@ class TSLA_Unlink {
         $status = $result['status'] ?? 'stale';
         $rev_id = isset( $result['revision_id'] ) ? (int) $result['revision_id'] : 0;
         $new_hash = $result['new_hash'] ?? '';
+        $status_args = array( 'tsla_ul_status' => rawurlencode( $status ), 'tsla_ul_post' => $post_id, 'tsla_ul_rev' => $rev_id, 'tsla_ul_hash' => rawurlencode( $new_hash ), '_tsla_ul_nonce' => wp_create_nonce( 'tsla_ul_notice' ) );
         $redirect = add_query_arg(
-            array(
-                'page'          => TSLA_Admin::PAGE_SLUG,
-                'tab'           => 'links',
-                'tsla_ul_status' => rawurlencode( $status ),
-                'tsla_ul_post'   => $post_id,
-                'tsla_ul_rev'    => $rev_id,
-                'tsla_ul_hash'   => rawurlencode( $new_hash ),
+            array_merge(
+                array(
+                    'page' => TSLA_Admin::PAGE_SLUG,
+                    'tab'  => 'links',
+                ),
+                $status_args
             ),
             admin_url( 'admin.php' )
         );
-        $status_args = array( 'tsla_ul_status' => rawurlencode( $status ), 'tsla_ul_post' => $post_id, 'tsla_ul_rev' => $rev_id, 'tsla_ul_hash' => rawurlencode( $new_hash ) );
         $referer = wp_get_referer();
-        $target = $referer ? remove_query_arg( array( 'tsla_ul_status', 'tsla_ul_post', 'tsla_ul_rev', 'tsla_ul_hash' ), $referer ) : $redirect;
+        $target = $referer ? remove_query_arg( array( 'tsla_ul_status', 'tsla_ul_post', 'tsla_ul_rev', 'tsla_ul_hash', '_tsla_ul_nonce' ), $referer ) : $redirect;
         wp_safe_redirect( add_query_arg( $status_args, $target ), 302 ); // UL1-REDIRECT-STATUS-UNLINK
         exit;
     }
@@ -73,18 +72,19 @@ class TSLA_Unlink {
         }
         $result = TSLA_Content_Writer::undo( $post_id, $rev_id, $hash_raw );
         $status = ( 'ok' === ( $result['status'] ?? '' ) ) ? 'restored' : ( $result['status'] ?? 'stale' ); // UL1-UNDO-RESTORED
+        $status_args = array( 'tsla_ul_status' => rawurlencode( $status ), 'tsla_ul_post' => $post_id, '_tsla_ul_nonce' => wp_create_nonce( 'tsla_ul_notice' ) );
         $redirect = add_query_arg(
-            array(
-                'page'          => TSLA_Admin::PAGE_SLUG,
-                'tab'           => 'links',
-                'tsla_ul_status' => rawurlencode( $status ),
-                'tsla_ul_post'   => $post_id,
+            array_merge(
+                array(
+                    'page' => TSLA_Admin::PAGE_SLUG,
+                    'tab'  => 'links',
+                ),
+                $status_args
             ),
             admin_url( 'admin.php' )
         );
-        $status_args = array( 'tsla_ul_status' => rawurlencode( $status ), 'tsla_ul_post' => $post_id );
         $referer = wp_get_referer();
-        $target = $referer ? remove_query_arg( array( 'tsla_ul_status', 'tsla_ul_post', 'tsla_ul_rev', 'tsla_ul_hash' ), $referer ) : $redirect;
+        $target = $referer ? remove_query_arg( array( 'tsla_ul_status', 'tsla_ul_post', 'tsla_ul_rev', 'tsla_ul_hash', '_tsla_ul_nonce' ), $referer ) : $redirect;
         wp_safe_redirect( add_query_arg( $status_args, $target ), 302 ); // UL1-REDIRECT-STATUS-UNDO
         exit;
     }
@@ -93,7 +93,10 @@ class TSLA_Unlink {
      * Render an admin notice for the unlink result (validate before printing).
      */
     public static function render_notice(): void {
-        if ( ! isset( $_GET['tsla_ul_status'] ) ) {
+        if ( ! isset( $_GET['tsla_ul_status'], $_GET['_tsla_ul_nonce'] ) ) {
+            return;
+        }
+        if ( ! wp_verify_nonce( sanitize_key( wp_unslash( $_GET['_tsla_ul_nonce'] ) ), 'tsla_ul_notice' ) ) {
             return;
         }
         $allowed_statuses = array( 'ok', 'stale', 'busy', 'forbidden', 'unsupported', 'filtered', 'not_found', 'revision_failed', 'no_change', 'restored' );

@@ -414,7 +414,13 @@ class TSLA_Admin {
             'billing_failed'        => [ 'msg' => 'The billing request failed. Please try again.', 'type' => 'error' ],
             'blocked_target'         => [ 'msg' => "Tessara Site Link Audit can't scan local or private sites (like localhost). Connect a public site to start scanning.", 'type' => 'error' ],
         ];
-        $code = isset( $_GET['tsla_notice'] ) ? sanitize_key( wp_unslash( $_GET['tsla_notice'] ) ) : '';
+        if ( ! isset( $_GET['tsla_notice'], $_GET['_tsla_nonce'] ) ) {
+            return;
+        }
+        if ( ! wp_verify_nonce( sanitize_key( wp_unslash( $_GET['_tsla_nonce'] ) ), 'tsla_notice' ) ) {
+            return;
+        }
+        $code = sanitize_key( wp_unslash( $_GET['tsla_notice'] ) );
         if ( empty( $code ) ) {
             return;
         }
@@ -878,7 +884,7 @@ class TSLA_Admin {
             ]
         );
 
-        $settings_url = add_query_arg( 'page', self::PAGE_SLUG, admin_url( 'admin.php' ) );
+        $settings_url = add_query_arg( [ 'page' => self::PAGE_SLUG, '_tsla_nonce' => wp_create_nonce( 'tsla_notice' ) ], admin_url( 'admin.php' ) );
 
         if ( is_wp_error( $response ) ) {
             wp_safe_redirect( add_query_arg( 'tsla_notice', 'connect_failed', $settings_url ) );
@@ -969,7 +975,7 @@ class TSLA_Admin {
         $code = $res['result'] ?? 'http_error';
         $http = $res['http']   ?? 0;
 
-        $settings_url = add_query_arg( 'page', self::PAGE_SLUG, admin_url( 'admin.php' ) );
+        $settings_url = add_query_arg( [ 'page' => self::PAGE_SLUG, '_tsla_nonce' => wp_create_nonce( 'tsla_notice' ) ], admin_url( 'admin.php' ) );
 
         switch ( $code ) {
             case 'submitted':

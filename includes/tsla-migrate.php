@@ -1,6 +1,6 @@
 <?php
 /**
- * Backward-compatible migration from Broken Link Guard 1.2.1 (blg_* names)
+ * Backward-compatible migration from Broken Link Guard (blg_* names)
  * to Tessara Site Link Audit (tsla_* names).
  *
  * Runs on plugins_loaded (covers in-place file updates, where the activation
@@ -12,17 +12,9 @@
  * to tsla_* names and never renamed, moved, unscheduled or deleted. The legacy
  * names are removed only when Broken Link Guard is no longer on this install.
  *
- * What is migrated (current site only):
- * - options blg_*            -> tsla_*
- * - transients blg_*         -> tsla_*   (including dynamic blg_nonce_* / 404 queue)
- * - post meta _blg_*         -> _tsla_*
- * - user meta blg_*          -> tsla_*   (standalone installs only; skipped on multisite)
- * - tables {prefix}blg_links / {prefix}blg_redirects -> {prefix}tsla_*
- * - cron hooks blg_*         -> tsla_*   (same time, args and recurrence)
- * - stored cadence value blg_six_hourly -> tsla_six_hourly
- * - site options/transients  -> tsla_*   (explicit network activation only, when legacy plugin is inactive network-wide)
- *
- * The legacy "blg" strings in this file are the OLD names being migrated.
+ * Only exact names Broken Link Guard actually uses (plus its dynamic blg_wlock_*
+ * content locks and blg_nonce_* replay transients) are migrated or cleaned up;
+ * unrelated blg_* names belonging to any other plugin are never touched.
  *
  * @package TessaraSiteLinkAudit
  * License: GPLv2 or later
@@ -31,6 +23,159 @@
  */
 
 defined( 'ABSPATH' ) || exit;
+
+/**
+ * Known static option names used by Broken Link Guard (1.0.2.3 through 1.2.5).
+ *
+ * @return string[]
+ */
+function tsla_blg_option_names(): array {
+	return array(
+		'blg_site_key',
+		'blg_hmac_secret',
+		'blg_api_url',
+		'blg_telemetry_optin',
+		'blg_scan_cadence',
+		'blg_alert_email',
+		'blg_backfill_page',
+		'blg_db_version',
+		'blg_plan',
+		'blg_plan_status',
+		'blg_prev_cadence',
+		'blg_site_id',
+		'blg_last_pull',
+		'blg_last_pull_id',
+		'blg_conn_invalid',
+		'blg_owner_id',
+		'blg_ignored_links',
+		'blg_audit_log',
+		'blg_cancel_requested',
+		'blg_cancel_at',
+		'blg_cancel_reason',
+		'blg_removed_urls',
+		'blg_settings',
+		'blg_scan_schedule',
+		'blg_last_scan',
+		'blg_hardening_flags',
+		'blg_last_deleted_redirect',
+		'blg_redirects_schema_version',
+		'blg_all_clear_digest_enabled',
+		'blg_all_clear_digest_unsubscribed',
+		'blg_404_counter_rows',
+		'blg_404_counter_rows_lock',
+	);
+}
+
+/**
+ * Known static transient names used by Broken Link Guard (1.0.2.3 through 1.2.5).
+ *
+ * @return string[]
+ */
+function tsla_blg_transient_names(): array {
+	return array(
+		'blg_quota_notice',
+		'blg_rotate_error',
+		'blg_plan_checked',
+		'blg_plan_fail',
+		'blg_cadence_notice',
+		'blg_activation_notice',
+		'blg_scan_lock',
+		'blg_scan_results_cache',
+		'blg_remote_catalog',
+		'blg_404_counter_rows_queue',
+	);
+}
+
+/**
+ * Known post meta keys used by Broken Link Guard.
+ *
+ * @return string[]
+ */
+function tsla_blg_post_meta_keys(): array {
+	return array(
+		'_blg_divi_undo_snapshot',
+		'_blg_content_snapshot',
+	);
+}
+
+/**
+ * Known user meta keys used by Broken Link Guard.
+ *
+ * @return string[]
+ */
+function tsla_blg_user_meta_keys(): array {
+	return array(
+		'blg_review_prompt_dismissed',
+	);
+}
+
+/**
+ * Known multisite network option names used by Broken Link Guard.
+ *
+ * @return string[]
+ */
+function tsla_blg_network_option_names(): array {
+	return array(
+		'blg_network_api_key',
+	);
+}
+
+/**
+ * Known WP-Cron hook names used by Broken Link Guard.
+ *
+ * @return string[]
+ */
+function tsla_blg_cron_hooks(): array {
+	return array(
+		'blg_submit_batch',
+		'blg_backfill',
+		'blg_refresh_plan',
+		'blg_daily_scan_event',
+		'blg_cleanup_event',
+		'blg_404_daily_prune',
+	);
+}
+
+/**
+ * Whether an option name belongs to Broken Link Guard (static list or dynamic blg_wlock_<post_id>).
+ *
+ * @param string $name Option name.
+ * @return bool
+ */
+function tsla_is_known_blg_option( string $name ): bool {
+	if ( in_array( $name, tsla_blg_option_names(), true ) ) {
+		return true;
+	}
+	return 1 === preg_match( '/^blg_wlock_[0-9]+$/', $name );
+}
+
+/**
+ * Whether a transient name belongs to Broken Link Guard (static list or dynamic blg_nonce_<hex>).
+ *
+ * @param string $name Transient name (without _transient_ prefix).
+ * @return bool
+ */
+function tsla_is_known_blg_transient( string $name ): bool {
+	if ( in_array( $name, tsla_blg_transient_names(), true ) ) {
+		return true;
+	}
+	return 1 === preg_match( '/^blg_nonce_[0-9a-f]{32,64}$/i', $name );
+}
+
+/**
+ * Whether a wp_options.option_name row belongs to Broken Link Guard (option or transient row).
+ *
+ * @param string $option_name Stored wp_options.option_name.
+ * @return bool
+ */
+function tsla_is_known_blg_option_row( string $option_name ): bool {
+	foreach ( array( '_transient_timeout_', '_transient_' ) as $tp ) {
+		if ( 0 === strpos( $option_name, $tp ) ) {
+			return tsla_is_known_blg_transient( substr( $option_name, strlen( $tp ) ) );
+		}
+	}
+	return tsla_is_known_blg_option( $option_name );
+}
 
 /**
  * Map one legacy name to its new name, or return null when it is not legacy.
@@ -181,30 +326,31 @@ function tsla_maybe_migrate_from_blg(): void {
 }
 
 /**
- * Migrate every legacy row of the current site.
+ * Migrate known Broken Link Guard rows of the current site.
  *
  * Copies only while Broken Link Guard is installed; moves when it is not.
+ * Unrelated blg_* names are never migrated or deleted.
  */
 function tsla_migrate_current_site(): void {
 	global $wpdb;
 	$keep_legacy = tsla_is_legacy_plugin_present();
 
-	// Options and transients (transients are options named _transient_* / _transient_timeout_*).
+	// Options and transients (filtered strictly against the Broken Link Guard allowlist).
 	$rows = $wpdb->get_results(
 		$wpdb->prepare(
-			'SELECT option_name, option_value, autoload FROM %i WHERE option_name LIKE %s OR option_name LIKE %s OR option_name LIKE %s OR option_name LIKE %s OR option_name LIKE %s OR option_name LIKE %s',
+			'SELECT option_name, option_value, autoload FROM %i WHERE option_name LIKE %s OR option_name LIKE %s OR option_name LIKE %s',
 			$wpdb->options,
 			$wpdb->esc_like( 'blg_' ) . '%',
-			$wpdb->esc_like( '_blg_' ) . '%',
 			$wpdb->esc_like( '_transient_blg_' ) . '%',
-			$wpdb->esc_like( '_transient_timeout_blg_' ) . '%',
-			$wpdb->esc_like( '_transient__blg_' ) . '%',
-			$wpdb->esc_like( '_transient_timeout__blg_' ) . '%'
+			$wpdb->esc_like( '_transient_timeout_blg_' ) . '%'
 		)
 	);
 	foreach ( (array) $rows as $row ) {
 		$name = (string) $row->option_name;
-		$new  = null;
+		if ( ! tsla_is_known_blg_option_row( $name ) ) {
+			continue;
+		}
+		$new = null;
 		foreach ( array( '_transient_timeout_', '_transient_' ) as $tp ) {
 			if ( 0 === strpos( $name, $tp ) ) {
 				$mapped = tsla_migrate_map_name( substr( $name, strlen( $tp ) ) );
@@ -239,16 +385,26 @@ function tsla_migrate_current_site(): void {
 		}
 	}
 
-	// Post meta (per-blog). On multisite, $wpdb->usermeta is shared across all subsites,
-	// so skip usermeta migration on multisite to avoid modifying users on subsites still
-	// running the legacy plugin.
-	$meta_tables = array( $wpdb->postmeta => 'post_id' );
+	// Post meta (per-blog) and user meta (standalone only). On multisite, $wpdb->usermeta
+	// is shared across all subsites, so skip usermeta migration on multisite.
+	$meta_targets = array(
+		array(
+			'table'     => $wpdb->postmeta,
+			'id_column' => 'post_id',
+			'keys'      => tsla_blg_post_meta_keys(),
+		),
+	);
 	if ( ! is_multisite() ) {
-		$meta_tables[ $wpdb->usermeta ] = 'user_id';
+		$meta_targets[] = array(
+			'table'     => $wpdb->usermeta,
+			'id_column' => 'user_id',
+			'keys'      => tsla_blg_user_meta_keys(),
+		);
 	}
-	foreach ( $meta_tables as $table => $id_column ) {
-		$keys = $wpdb->get_col( $wpdb->prepare( 'SELECT DISTINCT %i FROM %i WHERE %i LIKE %s OR %i LIKE %s', 'meta_key', $table, 'meta_key', $wpdb->esc_like( '_blg_' ) . '%', 'meta_key', $wpdb->esc_like( 'blg_' ) . '%' ) );
-		foreach ( (array) $keys as $key ) {
+	foreach ( $meta_targets as $target ) {
+		$table     = $target['table'];
+		$id_column = $target['id_column'];
+		foreach ( $target['keys'] as $key ) {
 			$new = tsla_migrate_map_name( (string) $key );
 			if ( null === $new ) {
 				continue;
@@ -330,7 +486,7 @@ function tsla_migrate_new_is_default( string $name, $value ): bool {
 }
 
 /**
- * Recreate scheduled blg_* cron events on the current site as tsla_* hooks.
+ * Recreate scheduled known Broken Link Guard cron events on the current site as tsla_* hooks.
  *
  * @param bool $keep_legacy Leave the blg_* events scheduled.
  */
@@ -339,11 +495,19 @@ function tsla_migrate_cron_hooks( bool $keep_legacy ): void {
 	if ( ! is_array( $crons ) ) {
 		return;
 	}
+	$allowed_hooks     = tsla_blg_cron_hooks();
+	$schedule_renames  = array(
+		'blg_six_hourly'      => 'tsla_six_hourly',
+		'blg_fifteen_minutes' => 'tsla_fifteen_minutes',
+	);
 	foreach ( $crons as $timestamp => $hooks ) {
 		if ( ! is_array( $hooks ) ) {
 			continue;
 		}
 		foreach ( $hooks as $hook => $events ) {
+			if ( ! in_array( (string) $hook, $allowed_hooks, true ) ) {
+				continue;
+			}
 			$new_hook = tsla_migrate_map_name( (string) $hook );
 			if ( null === $new_hook || ! is_array( $events ) ) {
 				continue;
@@ -351,8 +515,8 @@ function tsla_migrate_cron_hooks( bool $keep_legacy ): void {
 			foreach ( $events as $event ) {
 				$args     = isset( $event['args'] ) && is_array( $event['args'] ) ? $event['args'] : array();
 				$schedule = isset( $event['schedule'] ) ? $event['schedule'] : false;
-				if ( is_string( $schedule ) && null !== tsla_migrate_map_name( $schedule ) ) {
-					$schedule = tsla_migrate_map_name( $schedule );
+				if ( is_string( $schedule ) && isset( $schedule_renames[ $schedule ] ) ) {
+					$schedule = $schedule_renames[ $schedule ];
 				}
 				if ( ! $keep_legacy ) {
 					wp_unschedule_event( (int) $timestamp, (string) $hook, $args );
@@ -405,13 +569,14 @@ function tsla_maybe_migrate_network_storage(): void {
 }
 
 /**
- * Multisite: migrate network-wide legacy site options and site transients.
+ * Multisite: migrate known Broken Link Guard network options on the current network only.
  *
  * Copies only while Broken Link Guard is installed; moves when it is not.
+ * Unrelated blg_* network options and site transients are never touched.
  */
 function tsla_migrate_network_storage(): void {
 	global $wpdb;
-	if ( empty( $wpdb->sitemeta ) ) {
+	if ( ! is_multisite() || empty( $wpdb->sitemeta ) ) {
 		return;
 	}
 	// Scope every sitemeta read to the current network only. wp_sitemeta is shared by
@@ -419,29 +584,21 @@ function tsla_migrate_network_storage(): void {
 	$network_id  = (int) get_current_network_id();
 	$keep_legacy = tsla_is_legacy_plugin_present( true );
 	$missing     = new stdClass();
-	$rows        = $wpdb->get_results(
-		$wpdb->prepare(
-			'SELECT meta_key, meta_value FROM %i WHERE site_id = %d AND ( meta_key LIKE %s OR meta_key LIKE %s OR meta_key LIKE %s )',
-			$wpdb->sitemeta,
-			$network_id,
-			$wpdb->esc_like( 'blg_' ) . '%',
-			$wpdb->esc_like( '_site_transient_blg_' ) . '%',
-			$wpdb->esc_like( '_site_transient_timeout_blg_' ) . '%'
-		)
-	);
-	foreach ( (array) $rows as $row ) {
-		$key = (string) $row->meta_key;
-		$new = null;
-		foreach ( array( '_site_transient_timeout_', '_site_transient_' ) as $tp ) {
-			if ( 0 === strpos( $key, $tp ) ) {
-				$mapped = tsla_migrate_map_name( substr( $key, strlen( $tp ) ) );
-				$new    = null === $mapped ? null : $tp . $mapped;
-				break;
-			}
+
+	foreach ( tsla_blg_network_option_names() as $key ) {
+		$row = $wpdb->get_row(
+			$wpdb->prepare(
+				'SELECT meta_key, meta_value FROM %i WHERE site_id = %d AND meta_key = %s LIMIT 1',
+				$wpdb->sitemeta,
+				$network_id,
+				$key
+			)
+		);
+		if ( ! $row ) {
+			continue;
 		}
-		if ( null === $new && 0 !== strpos( $key, '_site_transient' ) ) {
-			$new = tsla_migrate_map_name( $key );
-		}
+		$legacy_val = maybe_unserialize( $row->meta_value );
+		$new = tsla_migrate_map_name( $key );
 		if ( null === $new ) {
 			continue;
 		}
@@ -450,7 +607,7 @@ function tsla_migrate_network_storage(): void {
 		// is scoped to the current network by get_network_option().
 		$exists = get_network_option( $network_id, $new, $missing ) !== $missing;
 		if ( ! $exists ) {
-			add_network_option( $network_id, $new, maybe_unserialize( $row->meta_value ) );
+			add_network_option( $network_id, $new, $legacy_val );
 			// Only remove the legacy row once the new option is confirmed present on
 			// this network; if the write did not land, keep the legacy value.
 			$exists = get_network_option( $network_id, $new, $missing ) !== $missing;
