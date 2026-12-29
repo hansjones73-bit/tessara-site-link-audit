@@ -70,7 +70,7 @@ Only lightly. This is an off-site cloud scan: link checks run on our servers; th
 
 = What counts as a broken link? =
 
-Links that return HTTP 404 or 410, or domains that no longer resolve, are flagged as broken after repeated checks. Server errors and timeouts are rechecked instead of being reported right away. A redirect that ends on a working 2xx page reports OK and is not counted as a broken link. A redirect loop, a redirect chain of more than 10 hops, or a redirect that ends on a 4xx, 5xx or unreachable target counts as broken. Other 4xx codes such as 400, 401, 405 and 406 show as warnings. Links that return 403 or 429, or a Cloudflare challenge page served with HTTP 200 or 202, are marked "couldn't verify" after re-checking.
+Links that return HTTP 404 or 410, or domains that no longer resolve, are flagged as broken after repeated checks. Server errors and timeouts are rechecked instead of being reported right away. A redirect that ends on a working 2xx page reports OK and is not counted as a broken link. A redirect loop, a redirect chain of more than 10 hops, or a redirect that ends on a 4xx, 5xx or unreachable target counts as broken. Other 4xx codes such as 400, 401, 405 and 406 show as warnings. Links that return 403 or 429, or a Cloudflare challenge page served with an error status, are marked "couldn't verify". A Cloudflare challenge page served with a success code (200 or 202) can show as working.
 
 = Can I scan only certain post types? =
 
