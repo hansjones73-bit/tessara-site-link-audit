@@ -34,8 +34,8 @@ The plugin's local settings and features work without any plan. Off-site link ch
 
 * Free: $0/month, up to 2,500 link checks per month; the service re-checks existing links up to about every 9 days
 * Starter: $9/month; the service re-checks up to about every 2-3 days
-* Pro: $29/month; the service re-checks up to about 10 hours
-* Agency: $49/month, unlimited sites, 250,000 link checks per month cap; the service re-checks up to about 2 hours
+* Pro: $25/month; the service re-checks up to about 10 hours
+* Agency: $45/month, unlimited sites, 250,000 link checks per month cap; the service re-checks up to about 2 hours
 
 Links in your posts and pages are re-checked in rotation, oldest-checked first, within your monthly checks and daily cap. The allowance is pooled per account, so more sites or links mean slower re-checks. You can trigger a scan of the next batch at any time with the Scan Now button.
 
