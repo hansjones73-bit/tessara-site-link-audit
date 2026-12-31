@@ -1,3 +1,9 @@
+= 1.2.9 =
+* Readme: the External services section now lists every field the plugin sends and when it is sent. This includes the alert email, the email entered at Connect and the cancel reason. What the plugin sends has not changed.
+* Readme: the plan list now says that its link and page numbers are for dashboard scans, and how links sent by this plugin are counted.
+* Readme: replaced two tags that are the names of other plugins.
+* The security token on the Replace URL, Remove link and Undo forms is now sanitized before it is checked.
+
 = 1.2.8 =
 * Added a card on the plugin page that asks administrators once for a WordPress.org review. It can appear 3 days after install, once the first scan has finished and its results have been viewed. Either button closes it for good.
 * The review card stores its state on your site only. It sends nothing to our servers.

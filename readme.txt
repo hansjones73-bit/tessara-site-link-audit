@@ -1,10 +1,10 @@
 === Tessara Site Link Audit ===
 Contributors: brokenlinkguard
 Donate link: https://brokenlinkguard.com/
-Tags: broken link checker, broken links, link checker, dead links, seo
+Tags: broken links, dead links, 404 errors, link monitoring, seo
 Requires at least: 6.4
 Tested up to: 7.2
-Stable tag: 1.2.8
+Stable tag: 1.2.9
 Requires PHP: 8.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -32,10 +32,12 @@ Tessara Site Link Audit scans your WordPress posts, pages, and custom post types
 
 The plugin's local settings and features work without any plan. Off-site link checking requires connecting the plugin to the hosted brokenlinkguard.com service (operated by Tessara LLC). Paid plans are optional external hosted-service features only, such as more monthly link checks on the service, faster re-checks of existing links by the service, and support for more connected sites. They never unlock or restrict any feature that runs inside your WordPress site.
 
-* Free: $0/month, up to 500 links per site, 25 pages at depth 2; checks up to weekly; up to 5,000 link checks per month
-* Starter: $9/month, up to 10,000 links per site, 250 pages at depth 3; checks up to daily; up to 300,000 link checks per month
-* Pro: $25/month, up to 10,000 links per site, 500 pages at depth 4; checks up to every 6 hours; up to 750,000 link checks per month
-* Agency: $45/month, unlimited sites, up to 10,000 links per site, 1,000 pages at depth 5; checks up to hourly; up to 1,000,000 link checks per month
+* Free: $0/month; checks up to weekly; up to 5,000 link checks per month; dashboard scans of up to 500 links; site crawls of up to 25 pages at depth 2
+* Starter: $9/month; checks up to daily; up to 300,000 link checks per month; dashboard scans of up to 10,000 links; site crawls of up to 250 pages at depth 3
+* Pro: $25/month; checks up to every 6 hours; up to 750,000 link checks per month; dashboard scans of up to 10,000 links; site crawls of up to 500 pages at depth 4
+* Agency: $45/month; unlimited sites; checks up to hourly; up to 1,000,000 link checks per month; dashboard scans of up to 10,000 links; site crawls of up to 1,000 pages at depth 5
+
+The scan and crawl numbers above are for scans you start from the brokenlinkguard.com dashboard. Links sent by this plugin are counted another way. The plugin sends them in batches of up to 50, and they count toward your monthly checks and daily cap. The service accepts up to 500 links in one request, on every plan.
 
 Slack notifications and webhooks are available on the hosted service with Starter and above. SSL, mixed content and parked domain checks are available on the hosted service with Pro and Agency. These are optional hosted service features only.
 
@@ -84,7 +86,7 @@ Open the plugin's Settings tab, expand "Cancel my plan" and click "Cancel my pla
 
 = What personal data does the plugin collect? =
 
-We use the URLs from your site to perform link checks. We store your site domain and email for account management. See our Privacy Policy at https://brokenlinkguard.com/privacy for details.
+After you connect, the plugin sends your site domain, the email address you enter at Connect, the Alert Email from Settings, the link URLs in your published content and, if you pick one, a cancel reason. The External services section lists every field and when it is sent. Our Privacy Policy is at https://brokenlinkguard.com/privacy.
 
 = How do I rotate my site key? =
 
@@ -92,9 +94,15 @@ You can rotate your site key from the **Advanced** settings tab. Click **Rotate 
 
 = Is there a free plan? =
 
-Yes. The hosted service's Free plan is $0/month and includes up to 500 links per site and 25 pages at depth 2, with checks of existing links up to weekly and up to 5,000 monthly checks (depends on your daily cap). No credit card required. Every local plugin feature and every local WP-Cron scan schedule works without a paid plan.
+Yes. The hosted service's Free plan is $0/month and includes up to 5,000 monthly checks (depends on your daily cap), with checks of existing links up to weekly. Dashboard scans check up to 500 links, and site crawls cover up to 25 pages at depth 2. No credit card required. Every local plugin feature and every local WP-Cron scan schedule works without a paid plan.
 
 == Changelog ==
+
+= 1.2.9 =
+* Readme: the External services section now lists every field the plugin sends and when it is sent. This includes the alert email, the email entered at Connect and the cancel reason. What the plugin sends has not changed.
+* Readme: the plan list now says that its link and page numbers are for dashboard scans, and how links sent by this plugin are counted.
+* Readme: replaced two tags that are the names of other plugins.
+* The security token on the Replace URL, Remove link and Undo forms is now sanitized before it is checked.
 
 = 1.2.8 =
 * Added a card on the plugin page that asks administrators once for a WordPress.org review. It can appear 3 days after install, once the first scan has finished and its results have been viewed. Either button closes it for good.
@@ -158,13 +166,28 @@ CSV export, per-link Replace URL and Remove link with Undo, bulk actions to igno
 
 == External services ==
 
-This plugin sends link URLs from your site to the Broken Link Guard hosted service API
-(brokenlinkguard.com, operated by Tessara LLC) for off-site cloud scan checking. Connecting is optional for the plugin's local settings; off-site link checks and the optional paid hosted-service plans are provided by this external service. No personal data beyond
-your site domain and admin email is transmitted. The plugin does not contact any
-third-party services directly. All link checking is performed by Broken Link Guard
-servers.
+This plugin connects to the Broken Link Guard API at https://api.brokenlinkguard.com, run by Tessara LLC. The service checks your links off-site and handles the optional paid plans. Nothing is sent to it until an administrator connects the site. If you move from the older Broken Link Guard plugin, its existing connection is kept.
 
-- Service: Broken Link Guard API (hosted service at brokenlinkguard.com)
-- URL: https://api.brokenlinkguard.com
-- Privacy Policy: https://brokenlinkguard.com/privacy
-- Terms of Service: https://brokenlinkguard.com/terms
+What is sent, and when:
+
+* **Connect Free Account:** your site domain (with the port, if there is one) and the email address in the Connect form. The form starts with your WordPress admin email and you can change it.
+* **Each scan:** up to 50 link, image and embedded frame URLs from your published content, and the Alert Email from Settings. The Alert Email starts as your WordPress admin email. URLs are sent as they appear in your content, including anything after a question mark. A scan runs on the schedule you choose in Settings, when you click Scan Now, and again after 60 seconds while links are still waiting.
+* **Fetching results:** the time and ID of the last result received. This follows every scan, even when there are no new links to send.
+* **Plan check:** your site ID. This runs once a day, when an administrator opens the plugin page, and when an upgrade finds that a plan is already active. If the plugin has no site ID yet, it first asks for one with your site key.
+* **Upgrade:** the name of the plan you chose. **Manage billing:** no extra data.
+* **Cancel my plan now:** the cancel reason, if you picked one, and a note that the paid plan may run to the end of the billing period.
+* **Export full history (CSV):** your site ID.
+* **Rotate Key:** your site key.
+
+Every request after Connect is signed. It carries your site key or site ID, the time, a one-time code and a signature. The secret used to sign is not sent. WordPress adds its version number and your site address to every request, and the service sees the IP address of your web server.
+
+The service can also send signed requests to your site, to deliver a link result or to confirm that the site is yours. For the second one, the plugin replies with a code made from your secret.
+
+* Service: https://brokenlinkguard.com
+* Terms of Service: https://brokenlinkguard.com/terms
+* Privacy Policy: https://brokenlinkguard.com/privacy
+
+**Stripe:** Upgrade and Manage billing send your browser to a payment page at checkout.stripe.com or billing.stripe.com. This happens only after you click. The plugin itself sends nothing to Stripe.
+
+* Terms: https://stripe.com/legal
+* Privacy Policy: https://stripe.com/privacy

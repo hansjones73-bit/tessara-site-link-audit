@@ -1292,8 +1292,9 @@ class TSLA_Content_Writer {
 	 * @return string The matching action.
 	 */
 	public static function verify_request_nonce( array $actions ): string {
-		$nonce = self::post_field( '_wpnonce' );
-		if ( null !== $nonce && '' !== $nonce ) {
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Reading the nonce itself.
+		$nonce = isset( $_POST['_wpnonce'] ) && is_string( $_POST['_wpnonce'] ) ? sanitize_text_field( wp_unslash( $_POST['_wpnonce'] ) ) : '';
+		if ( '' !== $nonce ) {
 			foreach ( $actions as $action ) {
 				if ( wp_verify_nonce( $nonce, $action ) ) {
 					return $action;

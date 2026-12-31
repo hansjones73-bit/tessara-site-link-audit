@@ -4,7 +4,7 @@ Find broken and dead links on your WordPress site, with optional off-site scanni
 
 by [Tessara](https://tessarallc.com/)
 
-**Current version: 1.2.8**, available on WordPress.org: https://wordpress.org/plugins/tessara-site-link-audit/
+**Current version: 1.2.9**, available on WordPress.org: https://wordpress.org/plugins/tessara-site-link-audit/
 
 Tessara Site Link Audit scans your WordPress posts, pages, and custom post types for broken links, so you can fix them before your visitors notice. Links that return 404 or 410, dead domains, redirect loops, and redirects that end on a 4xx, 5xx or unreachable page are reported as broken. A redirect that ends on a working 2xx page is OK and is not counted as a broken link. Link checks are an off-site cloud scan: they run on the servers of the hosted brokenlinkguard.com service, not on your site.
 
@@ -53,7 +53,7 @@ This plugin sends link URLs from your site to the Broken Link Guard hosted servi
 
 ## Changelog
 
-See the **Changelog** section of the plugin's [readme.txt](https://plugins.svn.wordpress.org/tessara-site-link-audit/tags/1.2.8/readme.txt) or the plugin page on WordPress.org. For full version history see [changelog.txt](https://plugins.svn.wordpress.org/tessara-site-link-audit/tags/1.2.8/changelog.txt).
+See the **Changelog** section of the plugin's [readme.txt](https://plugins.svn.wordpress.org/tessara-site-link-audit/tags/1.2.9/readme.txt) or the plugin page on WordPress.org. For full version history see [changelog.txt](https://plugins.svn.wordpress.org/tessara-site-link-audit/tags/1.2.9/changelog.txt).
 
 ## License
 
