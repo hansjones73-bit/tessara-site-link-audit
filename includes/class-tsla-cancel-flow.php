@@ -74,7 +74,7 @@ class TSLA_Cancel_Flow {
 				$options[] = array(
 					'id'          => 'downgrade_free',
 					'label'       => 'Switch to Free',
-					'description' => 'Keep scanning up to 2,500 links/month at no cost.',
+					'description' => 'Keep scanning with up to 5,000 link checks/month, with checks up to weekly, at no cost.',
 				);
 				break;
 
@@ -103,31 +103,33 @@ class TSLA_Cancel_Flow {
 		$options[] = array(
 			'id'          => 'cancel_now',
 			'label'       => 'Cancel my plan',
-			'description' => 'Your plan ends immediately. No further charges.',
+			'description' => __( 'Renewal stops. You keep your paid plan until the end of the billing period you paid for, unless the billing service ends it now.', 'tessara-site-link-audit' ),
 		);
 
 		return array(
 			'cancel_now_available' => true,
-			'requires_reason'     => false,
+			'requires_reason'      => false,
 			'options'              => $options,
 		);
 	}
 
 	/**
-	 * Confirm cancellation.
+	 * Request cancellation from the billing service.
 	 *
-	 * Always returns a confirmation array. Reason is optional and never blocks cancellation.
+	 * Reason is optional and never blocks cancellation.
 	 *
-	 * @param string $reason Optional cancel reason (raw string; will be normalised).
-	 * @return array {
-	 *     @type bool   cancelled Whether the cancellation was confirmed (always true).
-	 *     @type string reason    Normalised reason code.
-	 * }
+	 * @param string $reason Optional cancel reason.
+	 * @return array { cancelled: bool, reason: string, code: string }
 	 */
 	public static function cancel( string $reason = '' ): array {
+		$normalized = '' === trim( $reason ) ? '' : self::normalize_reason( $reason );
+		$result     = TSLA_Billing::cancel_plan_now( $normalized );
+		$code       = isset( $result['code'] ) ? (string) $result['code'] : 'failed';
+		$confirmed  = isset( $result['ok'] ) && true === $result['ok'] && in_array( $code, array( 'scheduled', 'canceled' ), true );
 		return array(
-			'cancelled' => true,
-			'reason'    => self::normalize_reason( $reason ),
+			'cancelled' => $confirmed,
+			'reason'    => $normalized,
+			'code'      => $code,
 		);
 	}
 }

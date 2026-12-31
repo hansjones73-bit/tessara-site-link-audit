@@ -82,18 +82,14 @@ msgstr ""
 msgid "Scan Cadence"
 msgstr ""
 
-#: includes/class-tsla-admin.php
-msgid "Telemetry"
-msgstr ""
-
-#: includes/class-tsla-admin.php
-msgid "Opt in to anonymous usage statistics"
-msgstr ""
-
 #: includes/class-tsla-cron.php
 msgid "Every 6 hours"
 msgstr ""
 
 #: includes/class-tsla-admin.php:556
 msgid "Actual check frequency depends on your plan and site size."
+msgstr ""
+
+#: includes/class-tsla-admin-tools.php
+msgid "Acknowledge"
 msgstr ""

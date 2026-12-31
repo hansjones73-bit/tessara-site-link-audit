@@ -41,14 +41,14 @@ if ( ! function_exists( 'tsla_ui_plan_labels' ) ) {
 	 */
 	function tsla_ui_plan_monthly_limit( string $plan ): int {
 		$limits = array(
-			'starter' => 10000,
-			'agency'  => 250000,
+			'starter' => 300000,
+			'agency'  => 1000000,
 		);
 		return $limits[ $plan ] ?? 0;
 	}
 
 	/**
-	 * One-line usage summary, e.g. "Starter plan: 1,234 of 10,000 checks used this month."
+	 * One-line usage summary, e.g. "Starter plan: 1,234 of 300,000 checks used this month."
 	 *
 	 * @param string   $plan_label Display label.
 	 * @param int|null $used       Checks used, or null when unknown.

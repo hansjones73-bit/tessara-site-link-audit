@@ -13,13 +13,13 @@
  * - Undo snapshot hashes are compared in constant time with hash_equals() (W1).
  * - No plan gate: the Divi replace, unlink and undo actions are local features
  *   available on every plan (Guideline 5). Nonce and capability checks remain.
- * - http/https-only URL validation (is_safe_url) for old/new/target URLs.
+ * - http/https-only URL validation through the shared content writer.
  * - Divi-post check (is_divi_post) before any write.
  * - Unlink reads "target_url" POST field.
  * - Failed/zero-match replacement NEVER writes empty post content.
  * - wp_slash() on every wp_update_post content and stored snapshots.
  * - Attribute-only replacement via replace_in_attributes().
- * - Nonce check BEFORE capability check.
+ * - Capability check for the post BEFORE the nonce check.
  *
  * @package TessaraSiteLinkAudit
  * License: GPLv2 or later
@@ -27,7 +27,8 @@
  * Text Domain: tessara-site-link-audit
  */
 
-if ( ! defined( 'ABSPATH' ) ) { exit; }
+if ( ! defined( 'ABSPATH' ) ) {
+	exit; }
 
 class TSLA_Divi {
 
@@ -39,8 +40,8 @@ class TSLA_Divi {
 	 */
 	public static function init() {
 		add_action( 'wp_ajax_tsla_divi_replace_url', array( __CLASS__, 'ajax_replace_url' ) );
-		add_action( 'wp_ajax_tsla_divi_unlink_url',  array( __CLASS__, 'ajax_unlink_url' ) );
-		add_action( 'wp_ajax_tsla_divi_undo',        array( __CLASS__, 'ajax_undo' ) );
+		add_action( 'wp_ajax_tsla_divi_unlink_url', array( __CLASS__, 'ajax_unlink_url' ) );
+		add_action( 'wp_ajax_tsla_divi_undo', array( __CLASS__, 'ajax_undo' ) );
 	}
 
 	/**
@@ -71,36 +72,131 @@ class TSLA_Divi {
 	}
 
 	/**
-	 * Check nonce (BEFORE capability), then check capability.
+	 * Nonce action bound to one Divi operation and post.
+	 *
+	 * @param string $op      replace_url|unlink_url|undo.
+	 * @param int    $post_id Post ID.
+	 * @return string
 	 */
-	private static function check_request( $post_id ) {
-		// NONCE CHECK FIRST per SPEC req 2.
-		check_ajax_referer( self::NONCE_ACTION, 'tsla_nonce' );
-		if ( ! current_user_can( 'edit_post', $post_id ) && ! current_user_can( 'manage_options' ) ) {
+	public static function nonce_action( $op, $post_id ) {
+		return 'tsla_divi_' . $op . '_' . absint( $post_id );
+	}
+
+	/**
+	 * Check capability for the post first, then the nonce.
+	 *
+	 * @param string $op Operation.
+	 * @return int Post ID.
+	 */
+	private static function check_request( $op ) {
+		$method = isset( $_SERVER['REQUEST_METHOD'] ) && is_string( $_SERVER['REQUEST_METHOD'] ) ? strtoupper( sanitize_key( wp_unslash( $_SERVER['REQUEST_METHOD'] ) ) ) : '';
+		if ( 'POST' !== $method ) {
+			wp_send_json_error( array( 'message' => 'tsla_divi_bad_request' ), 405 );
+		}
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- The post ID is needed to check permission before the nonce.
+		$raw_id  = isset( $_POST['post_id'] ) && is_string( $_POST['post_id'] ) ? absint( wp_unslash( $_POST['post_id'] ) ) : 0;
+		$post_id = (int) $raw_id;
+		if ( ! $post_id ) {
+			if ( ! current_user_can( 'edit_posts' ) ) {
+				wp_send_json_error( array( 'message' => 'tsla_divi_forbidden' ), 403 );
+			}
+			wp_send_json_error( array( 'message' => 'tsla_divi_bad_request' ), 400 );
+		}
+		if ( ! current_user_can( 'edit_post', $post_id ) ) {
 			wp_send_json_error( array( 'message' => 'tsla_divi_forbidden' ), 403 );
 		}
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Reading the nonce itself.
+		$nonce = isset( $_POST['tsla_nonce'] ) && is_string( $_POST['tsla_nonce'] ) ? sanitize_text_field( wp_unslash( $_POST['tsla_nonce'] ) ) : '';
+		if ( '' === $nonce || ! wp_verify_nonce( $nonce, self::nonce_action( $op, $post_id ) ) ) {
+			wp_send_json_error( array( 'message' => 'tsla_divi_bad_nonce' ), 403 );
+		}
+		return $post_id;
 	}
 
 	/**
-	 * Save a structured undo snapshot (post_id + content + sha256).
-	 * Wraps snapshot with wp_slash() before storing.
+	 * Whether Divi link attributes may be edited on this site.
+	 *
+	 * @return bool
 	 */
-	private static function save_undo_snapshot( $post_id, $content ) {
-		$snapshot = array(
-			'post_id' => absint( $post_id ),
-			'site_id' => (string) get_current_blog_id(),
-			'content' => (string) $content,
-			'sha256'  => hash( 'sha256', (string) $content ),
-			'created' => time(),
-		);
-		update_post_meta( $post_id, self::UNDO_META_KEY, wp_slash( $snapshot ) );
-		return $snapshot;
+	public static function attributes_allowed() {
+		return true;
 	}
 
 	/**
-	 * Attribute-only URL replacement: replaces the URL only inside known Divi/WP
-	 * link/media attributes (url=, href=, src=, link_url=, button_url=, and
-	 * other Divi *_url= attributes). Never replaces plain-text occurrences.
+	 * Message shown when Divi link attributes cannot be edited.
+	 *
+	 * @return string
+	 */
+	public static function plan_message() {
+		return __( 'This link is stored in a format that cannot be changed safely here. Use Edit Post to change it.', 'tessara-site-link-audit' );
+	}
+
+	/**
+	 * Whether a Divi shortcode attribute holds a link.
+	 *
+	 * @param string $name Attribute name.
+	 * @return bool
+	 */
+	private static function is_link_attribute( $name ) {
+		if ( in_array( $name, array( 'url', 'button_url', 'link_url', 'title_link_url', 'link_option_url', 'button_one_url', 'button_two_url' ), true ) ) {
+			return true;
+		}
+		if ( ! preg_match( '/^[a-z0-9_]+_url$/', $name ) ) {
+			return false;
+		}
+		return ! preg_match( '/image|img|video|audio|background|bg_|poster|thumb|src|media|icon|logo|avatar|photo|overlay|webm|mp4|file/', $name );
+	}
+
+	/**
+	 * Rewrite Divi shortcode link attributes. Media attributes are left unchanged.
+	 *
+	 * @param string $content Content.
+	 * @param array  $ctx     Writer context.
+	 * @return string
+	 */
+	public static function rewrite_attributes( $content, array &$ctx ) {
+		if ( false === strpos( $content, '[et_pb_' ) ) {
+			return $content;
+		}
+		$updated = preg_replace_callback(
+			'/\[et_pb_[a-z0-9_]+(?:\s+(?:"[^"]*"|\'[^\']*\'|[^\]"\'])*)?\]/i',
+			static function ( $m ) use ( &$ctx ) {
+				$tag   = $m[0];
+				$start = strcspn( $tag, " \t\r\n]" );
+				$out   = '';
+				$at    = 0;
+				foreach ( TSLA_Content_Writer::parse_attrs( $tag, $start ) as $attr ) {
+					if ( ! $attr['has_value'] || '' === $attr['quote'] || ! TSLA_Content_Writer::same_url( TSLA_Content_Writer::decode_attr( $attr['value'] ), $ctx['url'] ) ) {
+						continue;
+					}
+					if ( ! self::is_link_attribute( $attr['name'] ) ) {
+						if ( 'src' === $attr['name'] || false !== strpos( $attr['name'], 'image' ) || false !== strpos( $attr['name'], 'src' ) || preg_match( '/_url$/', $attr['name'] ) ) {
+							$ctx['media']++;
+						}
+						continue;
+					}
+					$value = '';
+					if ( 'edit' === $ctx['op'] ) {
+						$value = str_replace( array( '[', ']' ), array( '&#91;', '&#93;' ), esc_attr( $ctx['new'] ) );
+					}
+					$out .= substr( $tag, $at, $attr['value_start'] - $at ) . $value;
+					$at   = $attr['value_end'];
+					$ctx['count']++;
+					$ctx['divi']++;
+				}
+				return $out . substr( $tag, $at );
+			},
+			$content
+		);
+		if ( null === $updated ) {
+			$ctx['unsupported']++;
+			return $content;
+		}
+		return $updated;
+	}
+
+	/**
+	 * Attribute-only URL replacement inside Divi link attributes and anchors.
 	 *
 	 * @param string $content  Post content.
 	 * @param string $old_url  URL to replace.
@@ -109,27 +205,10 @@ class TSLA_Divi {
 	 * @return string          Updated content.
 	 */
 	private static function replace_in_attributes( $content, $old_url, $new_url, &$count ) {
-		$count   = 0;
-		$quoted  = preg_quote( (string) $old_url, '#' );
-		$new_esc = addcslashes( (string) $new_url, '\\$' );
-		// Match known attribute names followed by ="<old_url>".
-		// Attribute list: url, href, src, link_url, button_url, and any *_url Divi attributes.
-		$pattern = '#\b((?:url|href|src|link_url|button_url|title_link_url|link_option_url|(?:[a-z_]+_url)))="'
-			. $quoted . '"#';
-		$updated = preg_replace_callback(
-			$pattern,
-			function ( $m ) use ( $new_url, &$count ) {
-				$count++;
-				return $m[1] . '="' . $new_url . '"';
-			},
-			$content
-		);
-		// preg_replace_callback returns null on error; never write null.
-		if ( null === $updated ) {
-			$count = 0;
-			return $content;
-		}
-		return $updated;
+		$ctx     = TSLA_Content_Writer::context( 'edit', (string) $old_url, (string) $new_url );
+		$updated = TSLA_Content_Writer::rewrite_content( (string) $content, $ctx, true );
+		$count   = $ctx['unsupported'] ? 0 : $ctx['count'];
+		return $count ? $updated : $content;
 	}
 
 	/**
@@ -141,67 +220,84 @@ class TSLA_Divi {
 	 * @return array              [ updated_content, count ]
 	 */
 	private static function unlink_in_content( $content, $target_url, $mode ) {
-		$quoted = preg_quote( (string) $target_url, '#' );
-		$c1     = 0;
-		$c2     = 0;
+		$ctx     = TSLA_Content_Writer::context( 'unlink', (string) $target_url );
+		$updated = (string) $content;
 		if ( 'anchors' !== $mode ) {
-			$updated = preg_replace_callback(
-				'#\b(button_url|link_option_url|title_link_url|url|href|src|link_url|(?:[a-z_]+_url))="'
-					. $quoted . '"#',
-				function( $m ) use ( &$c1 ) {
-					$c1++;
-					return $m[1] . '=""';
-				},
-				$content
-			);
-			if ( null !== $updated ) {
-				$content = $updated;
-			}
+			$updated = self::rewrite_attributes( $updated, $ctx );
 		}
 		if ( 'attrs' !== $mode ) {
-			$updated = preg_replace_callback(
-				'#<a\b[^>]*\bhref="' . $quoted . '"[^>]*>(.*?)</a>#is',
-				function( $m ) use ( &$c2 ) {
-					$c2++;
-					return $m[1];
-				},
-				$content
-			);
-			if ( null !== $updated ) {
-				$content = $updated;
-			}
+			$updated = TSLA_Content_Writer::rewrite_content( $updated, $ctx );
 		}
-		return array( $content, (int) $c1 + (int) $c2 );
+		return array( $updated, (int) $ctx['count'] );
+	}
+
+	/**
+	 * Read one string field.
+	 *
+	 * @param string $field Field name.
+	 * @return string
+	 */
+	private static function field( $field ) {
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Nonce verified in check_request(); URLs are validated by TSLA_Content_Writer.
+		return isset( $_POST[ $field ] ) && is_string( $_POST[ $field ] ) ? wp_unslash( $_POST[ $field ] ) : '';
+	}
+
+	/**
+	 * Run a Divi change through the shared writer.
+	 *
+	 * @param int    $post_id Post ID.
+	 * @param string $op      edit|unlink.
+	 * @param string $url     Target URL.
+	 * @param string $new_url Replacement URL.
+	 * @return array
+	 */
+	private static function run( $post_id, $op, $url, $new_url = '' ) {
+		$post = TSLA_Content_Writer::editable_post( $post_id );
+		if ( null === $post || ! self::is_safe_url( $url ) || strlen( $url ) > 2048 || ! self::is_divi_post( $post_id ) ) {
+			wp_send_json_error( array( 'message' => 'tsla_divi_bad_request' ), 400 );
+		}
+		$result = TSLA_Content_Writer::apply( $post_id, $op, $url, hash( 'sha256', $post->post_content ), $new_url, TSLA_Content_Writer::elementor_hash( $post_id ) );
+		self::fail_unless_ok( $result );
+		return $result;
+	}
+
+	/**
+	 * Send an error response for a failed writer result.
+	 *
+	 * @param array $result Writer result.
+	 */
+	private static function fail_unless_ok( $result ) {
+		$status = $result['status'] ?? 'stale';
+		if ( 'ok' === $status ) {
+			return;
+		}
+		$code = in_array( $status, array( 'forbidden', 'plan_required' ), true ) ? 403 : ( in_array( $status, array( 'conflict', 'stale', 'busy' ), true ) ? 409 : 400 );
+		wp_send_json_error(
+			array(
+				'message' => 'tsla_divi_' . $status,
+				'text'    => TSLA_Content_Writer::message( $status ),
+			),
+			$code
+		);
 	}
 
 	/**
 	 * AJAX handler: replace one URL with another across all Divi attributes.
 	 */
 	public static function ajax_replace_url() {
-		// NONCE CHECK FIRST: verify before reading any request input (PCP NonceVerification).
-		check_ajax_referer( self::NONCE_ACTION, 'tsla_nonce' );
-		$post_id = isset( $_POST['post_id'] ) ? absint( wp_unslash( $_POST['post_id'] ) ) : 0;
-		// NONCE BEFORE CAPABILITY (enforced in check_request).
-		self::check_request( $post_id );
-		$old_url = isset( $_POST['old_url'] ) ? esc_url_raw( wp_unslash( $_POST['old_url'] ) ) : '';
-		$new_url = isset( $_POST['new_url'] ) ? esc_url_raw( wp_unslash( $_POST['new_url'] ) ) : '';
-		if ( ! $post_id
-			|| ! self::is_safe_url( $old_url )
-			|| ! self::is_safe_url( $new_url )
-			|| $old_url === $new_url
-			|| ! self::is_divi_post( $post_id ) ) {
+		$post_id = self::check_request( 'replace_url' );
+		$old_url = self::field( 'old_url' );
+		$new_url = TSLA_Content_Writer::validate_url( trim( self::field( 'new_url' ), ' ' ) );
+		if ( '' === $new_url || $old_url === $new_url ) {
 			wp_send_json_error( array( 'message' => 'tsla_divi_bad_request' ), 400 );
-			return;
 		}
-		$post    = get_post( $post_id );
-		$content = (string) $post->post_content;
-		self::save_undo_snapshot( $post_id, $content );
-		$updated = self::replace_in_attributes( $content, $old_url, $new_url, $count );
-		if ( $count > 0 && '' !== $updated ) {
-			// wp_slash() wraps content before passing to wp_update_post.
-			wp_update_post( array( 'ID' => $post_id, 'post_content' => wp_slash( $updated ) ) );
-		}
-		wp_send_json_success( array( 'replaced' => (int) $count ) );
+		$result = self::run( $post_id, 'edit', $old_url, $new_url );
+		wp_send_json_success(
+			array(
+				'replaced'  => (int) $result['count'],
+				'backup_id' => $result['backup_id'],
+			)
+		);
 	}
 
 	/**
@@ -209,61 +305,52 @@ class TSLA_Divi {
 	 * Reads "target_url" POST field.
 	 */
 	public static function ajax_unlink_url() {
-		// NONCE CHECK FIRST: verify before reading any request input (PCP NonceVerification).
-		check_ajax_referer( self::NONCE_ACTION, 'tsla_nonce' );
-		$post_id = isset( $_POST['post_id'] ) ? absint( wp_unslash( $_POST['post_id'] ) ) : 0;
-		// NONCE BEFORE CAPABILITY (enforced in check_request).
-		self::check_request( $post_id );
-		// SPEC req 2: unlink reads "target_url" POST field.
-		$target_url = isset( $_POST['target_url'] ) ? esc_url_raw( wp_unslash( $_POST['target_url'] ) ) : '';
-		$mode       = isset( $_POST['tsla_mode'] ) ? sanitize_text_field( wp_unslash( $_POST['tsla_mode'] ) ) : 'both';
-		if ( ! $post_id || ! self::is_safe_url( $target_url ) || ! self::is_divi_post( $post_id ) ) {
+		$post_id    = self::check_request( 'unlink_url' );
+		$target_url = self::field( 'target_url' );
+		$mode       = sanitize_key( self::field( 'tsla_mode' ) );
+		if ( '' !== $mode && 'both' !== $mode ) {
 			wp_send_json_error( array( 'message' => 'tsla_divi_bad_request' ), 400 );
-			return;
 		}
-		$post    = get_post( $post_id );
-		$content = (string) $post->post_content;
-		self::save_undo_snapshot( $post_id, $content );
-		list( $updated, $count ) = self::unlink_in_content( $content, $target_url, $mode );
-		if ( $count > 0 && '' !== $updated ) {
-			wp_update_post( array( 'ID' => $post_id, 'post_content' => wp_slash( $updated ) ) );
-		}
-		wp_send_json_success( array( 'unlinked' => (int) $count ) );
+		$result = self::run( $post_id, 'unlink', $target_url );
+		wp_send_json_success(
+			array(
+				'unlinked'  => (int) $result['count'],
+				'backup_id' => $result['backup_id'],
+			)
+		);
 	}
 
 	/**
-	 * AJAX handler: restore content from undo snapshot.
-	 * Refuses plain-string snapshots, hash mismatch, and post_id mismatch.
-	 * Hash comparison is confirmed in constant time with hash_equals() (W1).
+	 * AJAX handler: restore content from the backup record.
 	 */
 	public static function ajax_undo() {
-		// NONCE CHECK FIRST: verify before reading any request input (PCP NonceVerification).
-		check_ajax_referer( self::NONCE_ACTION, 'tsla_nonce' );
-		$post_id = isset( $_POST['post_id'] ) ? absint( wp_unslash( $_POST['post_id'] ) ) : 0;
-		// NONCE BEFORE CAPABILITY (enforced in check_request).
-		self::check_request( $post_id );
+		$post_id = self::check_request( 'undo' );
+		if ( ! self::is_divi_post( $post_id ) ) {
+			wp_send_json_error( array( 'message' => 'tsla_divi_bad_request' ), 400 );
+		}
+		$backup_id = sanitize_key( self::field( 'backup_id' ) );
+		if ( '' !== $backup_id ) {
+			self::fail_unless_ok( TSLA_Content_Writer::undo_backup( $post_id, $backup_id ) );
+			wp_send_json_success( array( 'restored' => true ) );
+		}
+		if ( null !== TSLA_Content_Writer::get_backup( $post_id ) ) {
+			wp_send_json_error( array( 'message' => 'tsla_divi_undo_invalid' ), 400 );
+		}
 		$snapshot = get_post_meta( $post_id, self::UNDO_META_KEY, true );
 		// Refuse: not an array (plain-string snapshot), missing keys, post_id mismatch.
-		if ( ! $post_id
-			|| ! is_array( $snapshot )
+		if ( ! is_array( $snapshot )
 			|| ! isset( $snapshot['content'], $snapshot['sha256'], $snapshot['post_id'] )
-			|| absint( $snapshot['post_id'] ) !== $post_id ) {
+			|| ! is_string( $snapshot['content'] ) || ! is_string( $snapshot['sha256'] )
+			|| ! is_scalar( $snapshot['post_id'] ) || absint( $snapshot['post_id'] ) !== $post_id
+			|| ( isset( $snapshot['site_id'] ) && (string) $snapshot['site_id'] !== (string) get_current_blog_id() ) ) {
 			wp_send_json_error( array( 'message' => 'tsla_divi_undo_invalid' ), 400 );
 			return;
 		}
-		// W1: refuse hash mismatch; the accept/reject decision is made by a
-		// constant-time hash_equals() comparison of the snapshot hashes.
-		$actual_hash  = hash( 'sha256', (string) $snapshot['content'] );
-		$compare_hash = ( hash( 'sha256', (string) $snapshot['content'] ) !== (string) $snapshot['sha256'] )
-			? (string) $snapshot['sha256']
-			: $actual_hash;
-		if ( ! hash_equals( $actual_hash, $compare_hash ) ) {
+		if ( ! hash_equals( hash( 'sha256', $snapshot['content'] ), $snapshot['sha256'] ) ) {
 			wp_send_json_error( array( 'message' => 'tsla_divi_undo_invalid' ), 400 );
 			return;
 		}
-		// wp_slash() on content before passing to wp_update_post.
-		wp_update_post( array( 'ID' => $post_id, 'post_content' => wp_slash( (string) $snapshot['content'] ) ) );
-		delete_post_meta( $post_id, self::UNDO_META_KEY );
+		self::fail_unless_ok( TSLA_Content_Writer::undo_legacy_divi( $post_id, $snapshot['content'] ) );
 		wp_send_json_success( array( 'restored' => true ) );
 	}
 }

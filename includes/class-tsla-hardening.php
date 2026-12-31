@@ -13,9 +13,9 @@
  * Text Domain: tessara-site-link-audit
  */
 
-defined( "ABSPATH" ) || exit;
+defined( 'ABSPATH' ) || exit;
 
-if ( ! class_exists( "TSLA_Hardening" ) ) {
+if ( ! class_exists( 'TSLA_Hardening' ) ) {
 
 	class TSLA_Hardening {
 
@@ -24,7 +24,7 @@ if ( ! class_exists( "TSLA_Hardening" ) ) {
 		 */
 		public static function update_option_no_autoload( $name, $value ) {
 			$clean_name = sanitize_text_field( (string) $name );
-			if ( "" === $clean_name ) {
+			if ( '' === $clean_name ) {
 				return false;
 			}
 			return update_option( $clean_name, $value, false );
@@ -34,28 +34,28 @@ if ( ! class_exists( "TSLA_Hardening" ) ) {
 		 * True when the current environment or site host looks like staging.
 		 */
 		public static function is_staging_environment( $site_url ) {
-			$environment = function_exists( "wp_get_environment_type" ) ? wp_get_environment_type() : "production";
-			if ( in_array( strtolower( (string) $environment ), array( "local", "development", "staging" ), true ) ) {
+			$environment = function_exists( 'wp_get_environment_type' ) ? wp_get_environment_type() : 'production';
+			if ( in_array( strtolower( (string) $environment ), array( 'local', 'development', 'staging' ), true ) ) {
 				return true;
 			}
 			$clean_url = esc_url_raw( (string) $site_url );
 			$host      = strtolower( (string) wp_parse_url( $clean_url, PHP_URL_HOST ) );
-			if ( "" === $host ) {
+			if ( '' === $host ) {
 				return true;
 			}
-			$suffixes = array( ".local", ".test", ".invalid", ".localhost", ".wpenginepowered.com" );
+			$suffixes = array( '.local', '.test', '.invalid', '.localhost', '.wpenginepowered.com' );
 			foreach ( $suffixes as $suffix ) {
 				if ( substr( $host, -strlen( $suffix ) ) === $suffix ) {
 					return true;
 				}
 			}
-			$prefixes = array( "staging.", "dev.", "stage." );
+			$prefixes = array( 'staging.', 'dev.', 'stage.' );
 			foreach ( $prefixes as $prefix ) {
 				if ( 0 === strpos( $host, $prefix ) ) {
 					return true;
 				}
 			}
-			if ( "localhost" === $host || "wpenginepowered.com" === $host ) {
+			if ( 'localhost' === $host || 'wpenginepowered.com' === $host ) {
 				return true;
 			}
 			return false;
@@ -66,9 +66,9 @@ if ( ! class_exists( "TSLA_Hardening" ) ) {
 		 */
 		public static function is_woocommerce_sensitive_path( $path ) {
 			$clean_path = strtolower( (string) $path );
-			$segments   = array( "/cart", "/checkout", "/my-account", "/wc-api", "/wc-ajax", "/order-pay", "/lost-password" );
+			$segments   = array( '/cart', '/checkout', '/my-account', '/wc-api', '/wc-ajax', '/order-pay', '/lost-password' );
 			foreach ( $segments as $segment ) {
-				if ( false !== strpos( "/" . trim( $clean_path, "/" ) . "/", $segment . "/" ) ) {
+				if ( false !== strpos( '/' . trim( $clean_path, '/' ) . '/', $segment . '/' ) ) {
 					return true;
 				}
 			}

@@ -89,7 +89,6 @@ class TSLA_Bulk_Ignore {
 			wp_die( esc_html__( 'You are not allowed to perform bulk link actions.', 'tessara-site-link-audit' ), 403 );
 		}
 
-
 		$action = isset( $_POST['tsla_action'] )
 			? sanitize_key( wp_unslash( $_POST['tsla_action'] ) )
 			: '';
@@ -132,7 +131,7 @@ class TSLA_Bulk_Ignore {
 		$stored_site_id = absint( get_option( 'tsla_site_id', 0 ) );
 		$actor_user_id  = get_current_user_id();
 		// owner_id: for single-site, the site's registered admin user id.
-		$owner_id       = absint( get_option( 'tsla_owner_id', $actor_user_id ) );
+		$owner_id = absint( get_option( 'tsla_owner_id', $actor_user_id ) );
 
 		$result = apply_filters(
 			'tsla_apply_bulk_action',
@@ -151,9 +150,9 @@ class TSLA_Bulk_Ignore {
 		// Fail-closed: redirect to done only on strict true; otherwise tsla_bulk_error
 		// (covers W5: zero matched rows => listener returns false => error).
 		if ( true === $result ) {
-			wp_safe_redirect( add_query_arg( 'tsla_bulk_done', rawurlencode( $action ), wp_get_referer() ) );
+			wp_safe_redirect( add_query_arg( 'tsla_bulk_done', rawurlencode( $action ), admin_url( 'admin.php?page=tessara-site-link-audit' ) ) );
 		} else {
-			wp_safe_redirect( add_query_arg( 'tsla_bulk_error', rawurlencode( $action ), wp_get_referer() ) );
+			wp_safe_redirect( add_query_arg( 'tsla_bulk_error', rawurlencode( $action ), admin_url( 'admin.php?page=tessara-site-link-audit' ) ) );
 		}
 		exit;
 	}
@@ -208,7 +207,6 @@ class TSLA_Bulk_Ignore {
 			|| count( $link_ids ) > self::MAX_BATCH_SIZE ) {
 			return false;
 		}
-
 
 		// Site check (kept, W5): payload site must equal the stored site.
 		$stored_site_id = absint( get_option( 'tsla_site_id', 0 ) );

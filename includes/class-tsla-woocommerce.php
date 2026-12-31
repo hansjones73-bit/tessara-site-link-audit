@@ -23,7 +23,7 @@ class TSLA_WooCommerce {
 		if ( ! self::is_woocommerce_active() ) {
 			return; // Degrade safely: WooCommerce not active, register no hooks.
 		}
-		add_filter( 'tsla_scan_extra_issues', [ $this, 'scan_post_links' ], 10, 2 );
+		add_filter( 'tsla_scan_extra_issues', array( $this, 'scan_post_links' ), 10, 2 );
 	}
 
 	public static function is_woocommerce_active(): bool {
@@ -47,8 +47,8 @@ class TSLA_WooCommerce {
 		if ( ! self::is_woocommerce_active() ) {
 			return $issues;
 		}
-		$post = get_post( $post_id );
-		if ( ! $post ) {
+		$post = $post_id > 0 ? get_post( $post_id ) : null;
+		if ( ! $post || 'publish' !== $post->post_status ) {
 			return $issues;
 		}
 		foreach ( self::extract_urls( (string) $post->post_content ) as $url ) {
@@ -61,7 +61,7 @@ class TSLA_WooCommerce {
 	}
 
 	public static function extract_urls( string $html ): array {
-		$urls = [];
+		$urls = array();
 		if ( preg_match_all( '/(?:href|src)\s*=\s*["\']([^"\']+)["\']/i', $html, $m ) ) {
 			foreach ( $m[1] as $raw ) {
 				$url = esc_url_raw( trim( (string) $raw ) );
@@ -97,7 +97,7 @@ class TSLA_WooCommerce {
 		if ( 'trash' === $status ) {
 			return self::issue( $url, 'product-trashed', 410, __( 'Linked product is in the trash.', 'tessara-site-link-audit' ) );
 		}
-		if ( in_array( $status, [ 'draft', 'pending', 'private' ], true ) ) {
+		if ( in_array( $status, array( 'draft', 'pending', 'private' ), true ) ) {
 			return self::issue( $url, 'product-unpublished', 404, __( 'Linked product is unpublished (draft, pending or private).', 'tessara-site-link-audit' ) );
 		}
 		if ( 'product' === get_post_type( $post_id ) ) {
@@ -105,7 +105,7 @@ class TSLA_WooCommerce {
 			if ( $product && 'outofstock' === $product->get_stock_status() ) {
 				return self::issue( $url, 'product-outofstock', 200, __( 'Linked product is currently not purchasable (stock depleted).', 'tessara-site-link-audit' ) );
 			}
-			if ( [] !== self::broken_gallery_ids( $product ) ) {
+			if ( array() !== self::broken_gallery_ids( $product ) ) {
 				return self::issue( $url, 'broken-gallery-url', 404, __( 'Product gallery contains broken image attachments.', 'tessara-site-link-audit' ) );
 			}
 		}
@@ -143,7 +143,7 @@ class TSLA_WooCommerce {
 	}
 
 	private static function broken_gallery_ids( $product ): array {
-		$broken = [];
+		$broken = array();
 		if ( ! $product || ! method_exists( $product, 'get_gallery_image_ids' ) ) {
 			return $broken;
 		}
@@ -156,12 +156,11 @@ class TSLA_WooCommerce {
 	}
 
 	private static function issue( string $url, string $code, int $http, string $message ): array {
-		return [
+		return array(
 			'url'     => esc_url_raw( $url ),
 			'code'    => sanitize_key( $code ),
 			'http'    => $http,
 			'message' => esc_html( $message ),
-		];
+		);
 	}
 }
-

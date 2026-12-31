@@ -95,6 +95,7 @@ function tsla_blg_post_meta_keys(): array {
 	return array(
 		'_blg_divi_undo_snapshot',
 		'_blg_content_snapshot',
+		'_blg_link_backup',
 	);
 }
 
@@ -364,6 +365,13 @@ function tsla_migrate_current_site(): void {
 		if ( null === $new ) {
 			continue;
 		}
+		// The telemetry option is retired. Never copy it into this plugin.
+		if ( 'blg_telemetry_optin' === $name ) {
+			if ( ! $keep_legacy ) {
+				delete_option( $name );
+			}
+			continue;
+		}
 		$value = maybe_unserialize( $row->option_value );
 		if ( 'tsla_scan_cadence' === $new && 'blg_six_hourly' === $value ) {
 			$value = 'tsla_six_hourly';
@@ -475,7 +483,6 @@ function tsla_migrate_new_is_default( string $name, $value ): bool {
 		'tsla_hmac_secret'     => '',
 		'tsla_api_url'         => 'https://api.brokenlinkguard.com',
 		'tsla_scan_cadence'    => 'weekly',
-		'tsla_telemetry_optin' => '0',
 		'tsla_backfill_page'   => '0',
 		'tsla_site_id'         => 0,
 	);
@@ -495,8 +502,8 @@ function tsla_migrate_cron_hooks( bool $keep_legacy ): void {
 	if ( ! is_array( $crons ) ) {
 		return;
 	}
-	$allowed_hooks     = tsla_blg_cron_hooks();
-	$schedule_renames  = array(
+	$allowed_hooks    = tsla_blg_cron_hooks();
+	$schedule_renames = array(
 		'blg_six_hourly'      => 'tsla_six_hourly',
 		'blg_fifteen_minutes' => 'tsla_fifteen_minutes',
 	);
@@ -598,7 +605,7 @@ function tsla_migrate_network_storage(): void {
 			continue;
 		}
 		$legacy_val = maybe_unserialize( $row->meta_value );
-		$new = tsla_migrate_map_name( $key );
+		$new        = tsla_migrate_map_name( $key );
 		if ( null === $new ) {
 			continue;
 		}

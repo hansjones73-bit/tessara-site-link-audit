@@ -24,10 +24,10 @@ class TSLA_Redirects {
 	const UNDO_OPTION = 'tsla_last_deleted_redirect';
 
 	public function register(): void {
-		add_action( 'template_redirect', [ $this, 'maybe_redirect' ], 1 );
-		add_action( 'admin_post_tsla_add_redirect', [ $this, 'handle_add' ] );
-		add_action( 'admin_post_tsla_delete_redirect', [ $this, 'handle_delete' ] );
-		add_action( 'admin_post_tsla_undo_delete', [ $this, 'handle_undo_delete' ] );
+		add_action( 'template_redirect', array( $this, 'maybe_redirect' ), 1 );
+		add_action( 'admin_post_tsla_add_redirect', array( $this, 'handle_add' ) );
+		add_action( 'admin_post_tsla_delete_redirect', array( $this, 'handle_delete' ) );
+		add_action( 'admin_post_tsla_undo_delete', array( $this, 'handle_undo_delete' ) );
 	}
 
 	public static function table(): string {
@@ -92,7 +92,7 @@ class TSLA_Redirects {
 	 * self-redirects and redirect cycles return '' and nothing happens.
 	 */
 	public function resolve_target( string $path ): string {
-		$visited = [ $path => true ];
+		$visited = array( $path => true );
 		$current = $path;
 		$target  = '';
 		for ( $i = 0; $i < self::MAX_CHAIN; $i++ ) {
@@ -112,8 +112,8 @@ class TSLA_Redirects {
 				return ''; // Redirect loop detected: refuse to redirect.
 			}
 			$visited[ $next ] = true;
-			$target  = $candidate;
-			$current = $next;
+			$target           = $candidate;
+			$current          = $next;
 		}
 		return $target;
 	}
@@ -207,14 +207,14 @@ class TSLA_Redirects {
 		}
 		if ( ! empty( $parts['scheme'] ) ) {
 			$scheme = strtolower( (string) $parts['scheme'] );
-			if ( ! in_array( $scheme, [ 'http', 'https' ], true ) ) {
+			if ( ! in_array( $scheme, array( 'http', 'https' ), true ) ) {
 				return ''; // Rejects javascript:, data: and every other scheme.
 			}
 			if ( empty( $parts['host'] ) ) {
 				return '';
 			}
 			$home_host = strtolower( (string) wp_parse_url( home_url( '/' ), PHP_URL_HOST ) );
-			$allowed   = apply_filters( 'tsla_redirect_allowed_hosts', [ $home_host ] );
+			$allowed   = apply_filters( 'tsla_redirect_allowed_hosts', array( $home_host ) );
 			$allowed   = array_map( 'strtolower', array_filter( (array) $allowed, 'is_string' ) );
 			if ( ! in_array( strtolower( (string) $parts['host'] ), $allowed, true ) ) {
 				return ''; // Host not on the allowlist.
@@ -234,7 +234,7 @@ class TSLA_Redirects {
 
 	public function handle_add(): void {
 		if ( ! current_user_can( 'manage_options' ) ) {
-			wp_die( esc_html__( 'You are not allowed to manage redirects.', 'tessara-site-link-audit' ), '', [ 'response' => 403 ] );
+			wp_die( esc_html__( 'You are not allowed to manage redirects.', 'tessara-site-link-audit' ), '', array( 'response' => 403 ) );
 		}
 		check_admin_referer( 'tsla_add_redirect' );
 		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sanitized by self::sanitize_path(), which Plugin Check does not recognize; the path is stored and matched exactly.
@@ -242,7 +242,7 @@ class TSLA_Redirects {
 		$source    = is_string( $source_in ) ? self::sanitize_path( $source_in ) : '';
 		// Only a string target is accepted; an array (or other non-string) value is treated as empty
 		// so esc_url_raw() never receives a non-string.
-		$target = '';
+		$target     = '';
 		$raw_target = wp_unslash( filter_input( INPUT_POST, 'tsla_target' ) ?? '' );
 		if ( is_string( $raw_target ) ) {
 			$target = esc_url_raw( trim( $raw_target ) );
@@ -275,7 +275,7 @@ class TSLA_Redirects {
 	 */
 	public function handle_delete(): void {
 		if ( ! current_user_can( 'manage_options' ) ) {
-			wp_die( esc_html__( 'You are not allowed to manage redirects.', 'tessara-site-link-audit' ), '', [ 'response' => 403 ] );
+			wp_die( esc_html__( 'You are not allowed to manage redirects.', 'tessara-site-link-audit' ), '', array( 'response' => 403 ) );
 		}
 		$id = isset( $_GET['tsla_id'] ) ? absint( wp_unslash( $_GET['tsla_id'] ) ) : 0;
 		check_admin_referer( 'tsla_delete_redirect_' . $id );
@@ -304,14 +304,14 @@ class TSLA_Redirects {
 
 	public function handle_undo_delete(): void {
 		if ( ! current_user_can( 'manage_options' ) ) {
-			wp_die( esc_html__( 'You are not allowed to manage redirects.', 'tessara-site-link-audit' ), '', [ 'response' => 403 ] );
+			wp_die( esc_html__( 'You are not allowed to manage redirects.', 'tessara-site-link-audit' ), '', array( 'response' => 403 ) );
 		}
 		check_admin_referer( 'tsla_undo_delete' );
 		$row = get_option( self::UNDO_OPTION, null );
 		if ( is_array( $row ) && isset( $row['source_path'], $row['target_url'] ) ) {
 			$source = self::sanitize_path( (string) $row['source_path'] );
 			// FU-3: re-validate the stored target before restoring it (undo).
-			$valid  = self::validate_target( (string) $row['target_url'], $source );
+			$valid = self::validate_target( (string) $row['target_url'], $source );
 			if ( '' === $valid ) {
 				delete_option( self::UNDO_OPTION );
 				$this->back( 'invalid' );
@@ -339,4 +339,3 @@ class TSLA_Redirects {
 		exit;
 	}
 }
-

@@ -1,3 +1,28 @@
+= 1.2.8 =
+* Added a card on the plugin page that asks administrators once for a WordPress.org review. It can appear 3 days after install, once the first scan has finished and its results have been viewed. Either button closes it for good.
+* The review card stores its state on your site only. It sends nothing to our servers.
+* Corrected the check schedule wording. Plan schedules are the fastest rate, and larger sites are re-checked less often within the daily cap.
+
+= 1.2.7 =
+* Updated per-link editing and undo, with security and cleanup fixes.
+* No longer creates the unused telemetry option on activation; deletes any leftover copy on upgrade, activation or uninstall.
+* Added Acknowledge to the bulk status actions in Link tools and corrected the readme description of link editing, bulk actions and page builders.
+* Updated the hosted service plan details, link and page limits, and check schedules.
+
+= 1.2.5 =
+* Removed unused Telemetry and All-Clear Digest checkboxes from Settings so every control matches active plugin behavior.
+* Full link-history CSV export now falls back to exporting the local link table cleanly when the hosted export route returns 404.
+* Remove link now unwraps recognized HTML anchor tags in Divi content instead of leaving empty href attributes, and undo snapshots are preserved when a replace or unlink matches zero links; other Divi layouts may need manual edits.
+
+= 1.2.4 =
+* Only published posts are scanned for links. Private, draft, pending, scheduled and other unpublished posts are skipped, and links from unpublished posts are not sent for checking.
+* Users without permission to cancel the plan now get a clear permission error (HTTP 403) saying the plan was not cancelled, and no cancellation request is sent. Cancellation is shown only after the billing service confirms it.
+
+= 1.2.3 =
+* Added Link tools to the admin screen: per-link Replace URL and Remove link with Undo, bulk actions to ignore, unignore, acknowledge and mark as fixed in batches of up to 200, full link-history CSV export, extraction of recognized Elementor links, and replacement, removal and undo of recognized Divi links. Elementor and Divi layouts may need manual edits.
+* "Cancel my plan now" sends a signed cancellation request to the billing service and shows success only after the service confirms it.
+* Removed jQuery from the admin script and made billing labels translatable (includes the staged r12 changes).
+
 = 1.2.2 =
 * Renamed the plugin to Tessara Site Link Audit (slug tessara-site-link-audit); tsla_ / TSLA_ prefixes throughout, with automatic migration of legacy blg_* data.
 * Removed plan-based limits on local WP-Cron scan schedules and other local features (Guideline 5).
@@ -14,9 +39,9 @@
 Release date: 2026-12-18
 
 * Full link-history CSV export (admin-post handler with capability and nonce checks).
-* Bulk fix and ignore with required ignore reasons; batches capped at 200 links.
-* Elementor builder link extraction and admin-only AJAX scan.
-* Divi builder safe URL replace, unlink and undo snapshots.
+* Per-link Replace URL and Remove link (keeps the text), with Undo. Administrators can also change the status of links in batches of up to 200: ignore (a reason is required), unignore, acknowledge and mark as fixed; these bulk actions do not edit your content.
+* Added extraction of recognized Elementor link and text fields and an admin-only AJAX scan; Elementor layouts may need manual edits.
+* Added URL replacement, link removal and undo snapshots for recognized Divi links; Divi layouts may need manual edits.
 * Hardening: new plugin options are written with autoload disabled; uninstall now removes all tsla_* options, transients, cron hooks and plugin tables.
 
 = 1.0.2.4 =

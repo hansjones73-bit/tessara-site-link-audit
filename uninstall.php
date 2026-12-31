@@ -28,24 +28,67 @@ require_once __DIR__ . '/includes/tsla-migrate.php';
 function tsla_uninstall_current_site( array $prefixes ): void {
 	global $wpdb;
 
-	$tsla_options = array(
-		'site_key', 'hmac_secret', 'api_url', 'telemetry_optin', 'scan_cadence',
-		'alert_email', 'backfill_page', 'db_version', 'plan', 'plan_status', 'prev_cadence',
-		'site_id', 'last_pull', 'last_pull_id', 'conn_invalid', 'owner_id',
-		'ignored_links', 'audit_log', 'cancel_requested', 'cancel_at', 'cancel_reason',
-		'removed_urls', 'settings', 'scan_schedule', 'last_scan', 'hardening_flags',
-		'last_deleted_redirect', 'redirects_schema_version', 'all_clear_digest_enabled',
-		'all_clear_digest_unsubscribed', '404_counter_rows', '404_counter_rows_lock',
+	$tsla_options    = array(
+		'site_key',
+		'hmac_secret',
+		'api_url',
+		'telemetry_optin',
+		'retired_options_cleaned',
+		'scan_cadence',
+		'alert_email',
+		'backfill_page',
+		'db_version',
+		'plan',
+		'plan_status',
+		'prev_cadence',
+		'site_id',
+		'last_pull',
+		'last_pull_id',
+		'conn_invalid',
+		'owner_id',
+		'ignored_links',
+		'audit_log',
+		'cancel_requested',
+		'cancel_at',
+		'cancel_reason',
+		'removed_urls',
+		'settings',
+		'scan_schedule',
+		'last_scan',
+		'hardening_flags',
+		'last_deleted_redirect',
+		'redirects_schema_version',
+		'all_clear_digest_enabled',
+		'all_clear_digest_unsubscribed',
+		'404_counter_rows',
+		'404_counter_rows_lock',
 		'migrated_from_blg',
+		'installed_at',
+		'review_results_viewed',
+		'review_shown',
+		'review_clicked',
+		'review_dismissed',
+		'review_internal_account',
 	);
 	$tsla_transients = array(
-		'quota_notice', 'rotate_error', 'plan_checked', 'plan_fail', 'cadence_notice',
-		'activation_notice', 'scan_lock', 'scan_results_cache', 'remote_catalog',
+		'quota_notice',
+		'rotate_error',
+		'plan_checked',
+		'plan_fail',
+		'cadence_notice',
+		'activation_notice',
+		'scan_lock',
+		'scan_results_cache',
+		'remote_catalog',
 		'404_counter_rows_queue',
 	);
 	$tsla_cron_hooks = array(
-		'submit_batch', 'backfill', 'refresh_plan', 'daily_scan_event',
-		'cleanup_event', '404_daily_prune',
+		'submit_batch',
+		'backfill',
+		'refresh_plan',
+		'daily_scan_event',
+		'cleanup_event',
+		'404_daily_prune',
 	);
 
 	foreach ( $prefixes as $prefix ) {
@@ -118,6 +161,7 @@ function tsla_uninstall_current_site( array $prefixes ): void {
 
 		delete_post_meta_by_key( '_' . $prefix . 'divi_undo_snapshot' );
 		delete_post_meta_by_key( '_' . $prefix . 'content_snapshot' );
+		delete_post_meta_by_key( '_' . $prefix . 'link_backup' );
 		delete_metadata( 'user', 0, $prefix . 'review_prompt_dismissed', '', true );
 
 		foreach ( array( 'links', 'redirects', 'scans', 'scan_urls', 'findings' ) as $suffix ) {

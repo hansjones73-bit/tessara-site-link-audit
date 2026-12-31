@@ -77,7 +77,7 @@ final class TSLA_Connection {
 		}
 		$page = add_query_arg(
 			array(
-				'page'       => TSLA_Admin::PAGE_SLUG,
+				'page'        => TSLA_Admin::PAGE_SLUG,
 				'_tsla_nonce' => wp_create_nonce( 'tsla_notice' ),
 			),
 			admin_url( 'admin.php' )
