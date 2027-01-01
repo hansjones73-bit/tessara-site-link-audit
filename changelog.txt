@@ -1,3 +1,6 @@
+= 1.2.10 =
+* Renamed the plugin listing for search, updated tags and the short description, and added screenshots.
+
 = 1.2.9 =
 * Readme: the External services section now lists every field the plugin sends and when it is sent. This includes the alert email, the email entered at Connect and the cancel reason. What the plugin sends has not changed.
 * Readme: the plan list now says that its link and page numbers are for dashboard scans, and how links sent by this plugin are counted.

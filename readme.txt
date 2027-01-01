@@ -1,15 +1,15 @@
-=== Tessara Site Link Audit ===
+=== Tessara Site Link Audit: Broken Links & Dead Link Finder ===
 Contributors: brokenlinkguard
 Donate link: https://brokenlinkguard.com/
-Tags: broken links, dead links, 404 errors, link monitoring, seo
+Tags: broken links, dead links, 404 errors, link monitoring
 Requires at least: 6.4
 Tested up to: 7.2
-Stable tag: 1.2.9
+Stable tag: 1.2.10
 Requires PHP: 8.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Find broken and dead links on your WordPress site, with optional off-site scanning by the hosted brokenlinkguard.com service, and fix them.
+Find broken links, dead links and 404s in WordPress. Link checks run on our servers, with email alerts and fixes from the Broken Links tab.
 
 == Description ==
 
@@ -19,7 +19,7 @@ Tessara Site Link Audit scans your WordPress posts, pages, and custom post types
 
 **Features:**
 
-* Automated background scanning - no manual broken link checker needed
+* Automated background scanning, so you don't have to check links by hand
 * Broken Links tab in your WordPress admin with one-click Edit Post links
 * Automatic email alerts when new dead links are found
 * Every local WP-Cron scan schedule (every 15 minutes, hourly, every 6 hours, daily, weekly) is available on every plan
@@ -96,7 +96,18 @@ You can rotate your site key from the **Advanced** settings tab. Click **Rotate 
 
 Yes. The hosted service's Free plan is $0/month and includes up to 5,000 monthly checks (depends on your daily cap), with checks of existing links up to weekly. Dashboard scans check up to 500 links, and site crawls cover up to 25 pages at depth 2. No credit card required. Every local plugin feature and every local WP-Cron scan schedule works without a paid plan.
 
+== Screenshots ==
+
+1. The Broken Links tab lists broken and warning links with the post, status, HTTP code and last check time. Each row has Replace URL and Remove link buttons.
+2. After a link is replaced, an Undo button appears in the notice and under Recent link changes.
+3. The Bulk link status form with two links selected, the Ignore action and a reason chosen.
+4. The Settings tab on a connected site, with the alert email and scan frequency.
+5. The Settings tab before connecting, with an email field and the Connect Free Account button.
+
 == Changelog ==
+
+= 1.2.10 =
+* Renamed the plugin listing for search, updated tags and the short description, and added screenshots.
 
 = 1.2.9 =
 * Readme: the External services section now lists every field the plugin sends and when it is sent. This includes the alert email, the email entered at Connect and the cancel reason. What the plugin sends has not changed.
